@@ -113,6 +113,10 @@ export function ProspectJourney({ p, rfqs, fupas }: { p: Prospect; rfqs: Rfq[]; 
       const m = s.summary.match(/ke "([^"]+)"/);
       push(s.at, { title: `${tr('Status')} → ${m ? tr(m[1]) : '-'}`, who: s.by, tone: 'slate' });
     });
+    // Serah terima Sales (SE lama → SE baru).
+    (j?.status || []).filter((s) => s.action === 'update' && s.summary.startsWith('Serah terima')).forEach((s) => {
+      push(s.at, { title: s.summary, who: s.by, tone: 'amber' });
+    });
     const key = (t: T) => (t.at.length === 10 ? `${t.at}T23:59:59` : t.at);
     return out.sort((a, b) => key(a).localeCompare(key(b)));
   }, [p, j, myRfqs, myFupas, tr]);

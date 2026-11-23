@@ -22,12 +22,13 @@ import {
 
 import { useT } from '@/store/useLangStore';
 import { StockSuggest } from './StockSuggest';
+import { StockPicker, stockToSpec } from './StockPicker';
 import { useMaterialLexicon } from '@/hooks/useMaterialLexicon';
 import { findGrade, gradeOptions, parseWithLexicon } from '@/lib/material-learn';
 import { STOK_KEYS, STOK_META, needsArrival, type StokKond } from '@/lib/item-stock';
 interface Props {
   /** 'prospek' shows Harga/kg + Total; 'doc' (RFQ / FUP A) shows Lokal/Import + tanggal butuh; 'lead' (Marketing) only spec, qty & berat. */
-  variant: 'prospek' | 'doc' | 'lead';
+  variant: 'prospek' | 'doc' | 'lead' | 'fupb';
   rows: SpecRow[];
   onChange: (rows: SpecRow[]) => void;
   /** Rendered under a row (e.g. Purchasing's answer on an RFQ item). */
@@ -49,7 +50,9 @@ export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hi
   const tr = useT();
   const [paste, setPaste] = useState('');
   const [showPaste, setShowPaste] = useState(false);
-  const prospek = variant === 'prospek';
+  const fupb = variant === 'fupb';
+  // FUP B memakai Harga/kg + Total seperti prospek, plus estimasi kebutuhan & ambil dari stok.
+  const prospek = variant === 'prospek' || fupb;
   // Kamus material hasil belajar dari isian sebelumnya (lib/material-learn.ts).
   const lex = useMaterialLexicon();
   const gradeOpts = useMemo(() => gradeOptions(lex), [lex]);
@@ -166,6 +169,14 @@ export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hi
         const manualText = r.uraianManual.trim() !== '';
         return (
           <div className={`msr-row${fab ? ' msr-fab' : ''}`} key={r.key}>
+            {fupb && !fab && (
+              <StockPicker
+                onPick={(st) => {
+                  const sp = stockToSpec(st);
+                  update(idx, { grade: sp.grade || r.grade, bentuk: sp.bentuk, dim: sp.dim, uraianManual: '', beratManual: '', src: { ...(r.src || {}), stokItemNo: st.itemNo } });
+                }}
+              />
+            )}
             <div className="msr-top">
               <div className="msr-f msr-no">
                 <label>{tr("No.")}</label>
@@ -290,6 +301,12 @@ export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hi
                     <label>{tr("Total")}</label>
                     <div className="mono">{formatRupiah(rowTotal(r))}</div>
                   </div>
+                  {fupb && (
+                    <div className="msr-f" style={{ width: 146 }}>
+                      <label>{tr("Estimasi kebutuhan")}</label>
+                      <input type="date" value={r.estimasi} onChange={(e) => update(idx, { estimasi: e.target.value })} />
+                    </div>
+                  )}
                 </>
               ) : variant === 'doc' ? (
                 <>
@@ -320,7 +337,7 @@ export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hi
                 onUse={(p) => update(idx, { ...(p.hargaKg ? { hargaKg: p.hargaKg } : {}), ...(p.stok && !r.stok ? { stok: p.stok } : {}), src: { ...(r.src || {}), stokItemNo: p.itemNo } })}
               />
             )}
-            {prospek && (
+            {prospek && !fupb && (
               <div className="msr-stock">
                 <div className="msr-f" style={{ width: 190 }}>
                   <label>{tr("Kondisi stok")}</label>

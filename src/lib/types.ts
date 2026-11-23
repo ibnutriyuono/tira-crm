@@ -401,13 +401,16 @@ export type NotificationType =
   | 'lead_overdue'
   | 'kontrak_request'
   | 'kontrak_decided'
-  | 'kontrak_reminder';
+  | 'kontrak_reminder'
+  | 'handover'
+  | 'fupb_new'
+  | 'fupb_status';
 
 export interface AppNotification {
   id: string;
   userId: string;
   type: NotificationType;
-  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'announcement' | 'visitTask' | 'visitPlan' | 'kontrak';
+  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'announcement' | 'visitTask' | 'visitPlan' | 'kontrak' | 'handover' | 'fupb';
   entityId: string;
   title: string;
   message: string;
@@ -617,7 +620,8 @@ export type ActivityEntity =
   | 'visitTrip'
   | 'chat'
   | 'customerGroup'
-  | 'kontrak';
+  | 'kontrak'
+  | 'fupb';
 
 export type ActivityChanges = Record<string, { label: string; from: unknown; to: unknown }>;
 

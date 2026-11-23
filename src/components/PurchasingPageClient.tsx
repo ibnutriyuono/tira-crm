@@ -14,6 +14,7 @@ import { CancelDocModal } from './modals/CancelDocModal';
 import { ImportModal } from './modals/ImportModal';
 import { DeleteConfirmModal } from './modals/DeleteConfirmModal';
 import { NotificationsModal } from './modals/NotificationsModal';
+import { FupbModal } from './modals/FupbModal';
 import { AccountModal } from './modals/AccountModal';
 import { LeadDeskModal } from './leaddesk/LeadDeskModal';
 import { SalesActivityModal } from './modals/SalesActivityModal';
@@ -103,6 +104,10 @@ export function PurchasingPageClient() {
                 {tr("Aktivitas Harian")}
               </button>
             )}
+            <button type="button" className="btn btn-ghost-dark btn-sm" onClick={() => { useUiStore.setState({ fupbCtx: null }); openModal('fupb'); }}>
+              <IconBag />
+              {tr("FUP B")}
+            </button>
             {canAnalisa && (
               <button type="button" className="btn btn-ghost-dark btn-sm" onClick={() => openModal('gmAnalysis')}>
                 <IconPresentation />
@@ -124,6 +129,7 @@ export function PurchasingPageClient() {
       <ImportModal />
       <DeleteConfirmModal />
       <NotificationsModal />
+      <FupbModal />
       <LeadDeskModal />
       <AccountModal />
       <SalesActivityModal />

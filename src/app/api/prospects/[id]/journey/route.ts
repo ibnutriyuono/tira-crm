@@ -43,7 +43,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const [events, logs, approvals, msgs, acts] = await Promise.all([
     prisma.prospectItemEvent.findMany({ where: { prospectId: id }, orderBy: { createdAt: 'asc' }, take: 300 }),
     prisma.activityLog.findMany({
-      where: { entity: 'prospect', entityId: id, action: { in: ['create', 'status_change'] } },
+      where: {
+        entity: 'prospect',
+        entityId: id,
+        OR: [{ action: { in: ['create', 'status_change'] } }, { action: 'update', summary: { startsWith: 'Serah terima' } }],
+      },
       orderBy: { createdAt: 'asc' },
       take: 100,
       select: { createdAt: true, actorName: true, action: true, summary: true },

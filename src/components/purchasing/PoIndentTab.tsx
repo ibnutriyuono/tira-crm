@@ -19,6 +19,7 @@ import { useDataStore } from '@/store/useDataStore';
 import { useT } from '@/store/useLangStore';
 import { IconDownload, IconSearch } from '../icons';
 import { PurchIssueModal } from './PurchIssueModal';
+import { MaxToggle, useModalMax } from '../Modal';
 
 type Key = string; // `${prospectId}|${itemId}`
 const keyOf = (g: PoIndentGroup, it: PoIndentItem): Key => `${g.prospectId}|${it.itemId}`;
@@ -48,6 +49,7 @@ export function PoIndentTab({ readOnly }: { readOnly: boolean }) {
   /** Edit satu baris yang perlu alasan (target dimundurkan). */
   const [pend, setPend] = useState<{ key: Key; eta?: string; stat?: EtaStat; note: string } | null>(null);
   const [hist, setHist] = useState<{ g: PoIndentGroup; it: PoIndentItem } | null>(null);
+  const [histMax, toggleHistMax] = useModalMax('Riwayat target PO Indent');
   const [issue, setIssue] = useState<PoIndentGroup | null>(null);
   const role = useDataStore((s) => s.currentUser?.role);
   const canIssue = role === 'purchasing' || role === 'purchasing05' || role === 'admin';
@@ -361,11 +363,14 @@ export function PoIndentTab({ readOnly }: { readOnly: boolean }) {
         />
       )}
       {hist && (
-        <div className="pi-hist-back" onClick={() => setHist(null)}>
-          <div className="pi-hist" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={tr("Riwayat target")}>
+        <div className={`pi-hist-back${histMax ? ' max' : ''}`}>
+          <div className={`pi-hist${histMax ? ' max' : ''}`} role="dialog" aria-modal="true" aria-label={tr("Riwayat target")}>
             <div className="pi-hist-head">
               <b>{tr("Riwayat target —")} {hist.it.label}</b>
-              <button type="button" className="icon-btn" onClick={() => setHist(null)} aria-label={tr("Tutup")}>×</button>
+              <span className="pi-hist-tools">
+                <MaxToggle on={histMax} onToggle={toggleHistMax} />
+                <button type="button" className="icon-btn" onClick={() => setHist(null)} aria-label={tr("Tutup")}>×</button>
+              </span>
             </div>
             <div className="muted" style={{ marginBottom: 8 }}>{hist.g.noPo} · {hist.g.customer}</div>
             {[...hist.it.log].reverse().map((e, i) => (

@@ -105,8 +105,8 @@ export function QuickVisitSheet({ initialCustomer, prospectId, onClose }: { init
   }
 
   return (
-    <div className="mb-sheet-bg" onClick={() => !busy && onClose()}>
-      <div className="mb-sheet mb-visit" role="dialog" aria-label={tr('Catat kunjungan')} onClick={(e) => e.stopPropagation()}>
+    <div className="mb-sheet-bg">
+      <div className="mb-sheet mb-visit" role="dialog" aria-modal="true" aria-label={tr('Catat kunjungan')}>
         {done ? (
           <>
             <b className="mb-sheet-t">✓ {tr('Kunjungan tersimpan')}</b>

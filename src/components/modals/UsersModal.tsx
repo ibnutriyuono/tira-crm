@@ -389,6 +389,19 @@ export function UsersModal() {
                     >
                       {u.pausedAt ? tr('Aktifkan') : tr('Jeda')}
                     </button>
+                    {((u.se && u.role === 'sales') || ['bm', 'rm', 'gm'].includes(u.role)) && currentUser?.id !== u.id && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => {
+                          useUiStore.setState({ handoverCtx: { view: 'form', fromUserId: u.id } });
+                          openModal('handover');
+                        }}
+                        title={tr('Pindahkan customer, prospek terbuka, peran Key Account & tugas kunjungan user ini ke user lain')}
+                      >
+                        {tr('Serah terima')}
+                      </button>
+                    )}
                     <button
                       className="icon-btn danger"
                       onClick={() => {

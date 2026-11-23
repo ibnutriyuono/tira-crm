@@ -13,6 +13,8 @@ import { notifyFupaSubmitted } from '@/lib/fupa-notify';
 import { emitCrmEvent } from '@/lib/socket';
 import { notify, purchasingUserIds, requesterUserIds } from '@/lib/notify';
 import { guard } from '@/lib/permissions-server';
+import { fupaDiscountStatus } from '@/lib/margin-server';
+import { MARGIN_LEVEL_LABEL } from '@/lib/margin-tier';
 import { canDeleteFupa } from '@/lib/roles';
 
 /** Satu FUP A (versi sesuai role) — untuk client ber-hak saat event socket membawa versi tanpa catatan internal. */
@@ -39,6 +41,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (user.role === 'purchasing05' && !itemsHaveLine(existing.items)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
 
   const body = await req.json().catch(() => null);
+  // Diskon harga PO di atas batas Sales perlu persetujuan (BM / GM / VP) sebelum ke Purchasing.
+  if ((body?.markSent || body?.status === 'Terkirim') && existing.status !== 'Terkirim' && existing.prospectId) {
+    const disc = await fupaDiscountStatus(user, existing.prospectId);
+    if (disc?.needs) return NextResponse.json({ error: `Harga PO ada diskon ${disc.maxDiscount ?? '-'}% dari harga jual Purchasing / saran stok — perlu persetujuan ${MARGIN_LEVEL_LABEL[disc.level || 'vp']} sebelum dikirim ke Purchasing.`, discount: true }, { status: 409 });
+  }
   const fupa = await prisma.fupa.update({
     where: { id },
     data: {
@@ -176,6 +183,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   if (typeof body?.status === 'string') {
+    if (body.status === 'Terkirim' && existing.status !== 'Terkirim' && existing.prospectId) {
+      const disc = await fupaDiscountStatus(user, existing.prospectId);
+      if (disc?.needs) return NextResponse.json({ error: `Harga PO ada diskon ${disc.maxDiscount ?? '-'}% dari harga jual Purchasing / saran stok — perlu persetujuan ${MARGIN_LEVEL_LABEL[disc.level || 'vp']} sebelum dikirim ke Purchasing.`, discount: true }, { status: 409 });
+    }
     const fupa = await prisma.fupa.update({ where: { id }, data: { status: body.status } });
     emitCrmEvent('fupa:updated', fupa);
     await logActivity({

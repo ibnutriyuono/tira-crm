@@ -43,6 +43,8 @@ export type ModalKey =
   | 'salesPlan'
   | 'weeklyPlan'
   | 'kontrak'
+  | 'handover'
+  | 'fupb'
   | 'notifications'
   | 'followUpBoard'
   | 'gmAnalysis'
@@ -70,6 +72,18 @@ export interface CancelDocCtx {
   cancelled: boolean;
 }
 /** Kontrak Harga: buka daftar, detail, form (baru / dari prospek / dari customer), atau Cari realisasi. */
+/** FUP B: daftar, form baru, atau detail. */
+export interface FupbCtx {
+  id?: string | null;
+  view?: 'list' | 'form' | 'detail';
+}
+export interface HandoverCtx {
+  id?: string | null;
+  view?: 'list' | 'form' | 'detail';
+  /** Form baru langsung untuk Sales ini (dari Kelola User). */
+  fromUserId?: string | null;
+}
+
 export interface KontrakCtx {
   id?: string | null;
   view?: 'list' | 'detail' | 'form' | 'cari';
@@ -188,6 +202,8 @@ interface UiState {
   followUpCtx: FollowUpCtx | null;
   salesPlanCtx: SalesPlanCtx | null;
   kontrakCtx: KontrakCtx | null;
+  handoverCtx: HandoverCtx | null;
+  fupbCtx: FupbCtx | null;
   weeklyPlanCtx: WeeklyPlanCtx | null;
   /** Opens Aktivitas Harian with these fields filled (e.g. from Marketing > Reaktivasi); returnTo reopens that screen on close. */
   activityPrefill: { customer: string; keterangan?: string; tipe?: string; returnTo?: ModalKey } | null;
@@ -300,6 +316,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   followUpCtx: null,
   salesPlanCtx: null,
   kontrakCtx: null,
+  handoverCtx: null,
+  fupbCtx: null,
   weeklyPlanCtx: null,
   activityPrefill: null,
   activityFocus: null,

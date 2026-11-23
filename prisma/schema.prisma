@@ -880,6 +880,7 @@ enum ActivityEntity {
   chat
   customerGroup
   kontrak
+  fupb
 }
 
 // Append-only audit trail. Every actor field is a *snapshot* taken at write
@@ -1057,6 +1058,10 @@ model MarginApproval {
   basis           String    @default("margin")
   /// Diskon item terbesar (%) dari harga jual Purchasing saat diajukan.
   maxDiscount     Float?
+  /// Asal pengajuan: penawaran (Surat Penawaran) | fupa (harga PO di FUP A).
+  source          String    @default("penawaran")
+  /// FUP A yang diajukan (source = fupa).
+  fupaId          String?
   reg             Int?
   alasan          String?
   /// menunggu | disetujui | ditolak
@@ -1072,6 +1077,7 @@ model MarginApproval {
 
   @@index([prospectId])
   @@index([status])
+  @@index([fupaId])
 }
 
 /// Kampanye email Marketing ke daftar customer (reaktivasi, produk baru, dst.).
@@ -1253,4 +1259,80 @@ model KontrakLog {
   createdAt DateTime @default(now())
 
   @@index([kontrakId])
+}
+
+/// Serah terima Sales: pekerjaan terbuka SE lama dipindah ke satu / beberapa
+/// SE penerima (prospek terbuka, rencana penjualan, tugas kunjungan, tim Key
+/// Account, target bulan depan). `moves` menyimpan apa yang dipindah supaya
+/// bisa dibatalkan dalam 7 hari (lihat src/lib/handover-server.ts).
+model SalesHandover {
+  id            String    @id @default(cuid())
+  fromUserId    String
+  fromSe        String
+  fromName      String
+  cabang        String?
+  reg           Int?
+  /// resign | pindah_cabang | rotasi | cuti
+  reason        String
+  note          String?
+  /// Tanggal efektif (YYYY-MM-DD) — untuk catatan; pemindahan langsung berlaku saat diproses.
+  effectiveDate String
+  /// jeda | tetap
+  accountAction String    @default("tetap")
+  /// tetap | pindah (target bulan depan s.d. Desember ikut penerima)
+  targetMode    String    @default("tetap")
+  /// [{ userId, se, name, customers, prospects, nilai, plans, tasks, kam, target }]
+  recipients    Json      @default("[]")
+  /// { prospects:[{id,customer,from,to}], plans:[...], tasks:[...], kam:[...], targets:[...], paused:boolean }
+  moves         Json      @default("{}")
+  byId          String
+  byName        String
+  byRole        String
+  undoneAt      DateTime?
+  undoneBy      String?
+  undoNote      String?
+  createdAt     DateTime  @default(now())
+
+  @@index([fromUserId])
+  @@index([cabang])
+  @@index([createdAt])
+}
+
+/// FUP B — usulan pembelian dari cabang ke Purchasing / IPC (mis. isi ulang
+/// stok untuk customer tetap / kontrak). Item: spesifikasi material (terkait
+/// stok gudang atau isi manual), qty, berat otomatis, harga/kg, total, estimasi
+/// kebutuhan. Alur: diajukan → diterima → diproses → selesai (atau ditolak /
+/// dibatalkan). Lihat src/lib/fupb.ts.
+model Fupb {
+  id          String    @id @default(cuid())
+  noFupb      String    @unique
+  tglFupb     String
+  cabang      String
+  reg         Int?
+  /// Nama yang mengajukan (bisa beda dengan akun penginput).
+  pengaju     String
+  customer    String?
+  kontrakId   String?
+  kontrakNomor String?
+  /// [{ ...Material, grade, bentuk, dim, estimasi, stokItemNo }]
+  items       Json      @default("[]")
+  totalBerat  Float     @default(0)
+  totalHarga  Float     @default(0)
+  /// Kebutuhan paling awal di antara item (YYYY-MM-DD).
+  estimasi    String?
+  catatan     String?
+  /// diajukan | diterima | diproses | selesai | ditolak | dibatalkan
+  status      String    @default("diajukan")
+  /// Catatan Purchasing / IPC (no PO vendor, ETA, alasan tolak, dst.).
+  purchNote   String?
+  /// [{ at, by, status, note }]
+  history     Json      @default("[]")
+  createdById String
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([cabang])
+  @@index([status])
+  @@index([createdAt])
 }

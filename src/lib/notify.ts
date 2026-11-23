@@ -53,12 +53,15 @@ export type NotifType =
   | 'lead_overdue'
   | 'kontrak_request'
   | 'kontrak_decided'
-  | 'kontrak_reminder';
+  | 'kontrak_reminder'
+  | 'handover'
+  | 'fupb_new'
+  | 'fupb_status';
 
 interface NotifyInput {
   userIds: string[];
   type: NotifType;
-  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'visitTask' | 'visitPlan' | 'announcement' | 'kontrak';
+  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'visitTask' | 'visitPlan' | 'announcement' | 'kontrak' | 'handover' | 'fupb';
   entityId: string;
   title: string;
   message: string;

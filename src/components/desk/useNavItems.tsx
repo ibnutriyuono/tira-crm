@@ -125,6 +125,8 @@ export function useNavItems(tr: (s: string) => string): { items: NavItem[]; unre
       // Customer
       c('customer') && { id: 'customer', label: tr('Kelola Customer'), group: 'Customer', icon: <IconCustomers />, run: open('customers') },
       !purch && c('kontrak') && { id: 'kontrak', label: tr('Kontrak Harga'), group: 'Customer', icon: <IconDoc />, run: () => { useUiStore.setState({ kontrakCtx: null }); useUiStore.getState().openModal('kontrak'); }, keys: 'kontrak harga tahunan qty komitmen customer' },
+      ['sales', 'salesadmin', 'bm', 'rm', 'gm', 'vp', 'admin', 'gmops'].includes(role) && { id: 'fupb', label: tr('FUP B — usulan pembelian'), group: 'Customer', icon: <IconCustomers />, run: () => { useUiStore.setState({ fupbCtx: null }); useUiStore.getState().openModal('fupb'); }, keys: 'fupb fup b usulan pembelian purchasing ipc stok material beli pengadaan' },
+      ['bm', 'rm', 'gm', 'vp', 'admin'].includes(role) && { id: 'serahterima', label: tr('Serah Terima Sales'), group: 'Customer', icon: <IconCustomers />, run: () => { useUiStore.setState({ handoverCtx: null }); useUiStore.getState().openModal('handover'); }, keys: 'pindah sales bm rm gm resign mutasi rotasi customer handover key account' },
       !purch && c('kam') && { id: 'kam', label: tr('Key Account'), group: 'Customer', icon: <IconTarget />, run: open('keyAccount'), keys: 'kam strategic' },
       c('marketing') && { id: 'intel', label: tr('Customer Intelligence'), group: 'Customer', icon: <IconSearch />, run: open('customerIntel') },
       c('marketing') && { id: 'marketing', label: tr('Marketing'), group: 'Customer', icon: <IconCustomers />, run: open('marketing') },

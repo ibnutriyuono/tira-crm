@@ -108,8 +108,8 @@ export function MobilePipeline({ onVisit }: { onVisit: (customer: string, prospe
       })}
 
       {move && (
-        <div className="mb-sheet-bg" onClick={() => !busy && setMove(null)}>
-          <div className="mb-sheet" role="dialog" aria-label={tr('Pindah tahap')} onClick={(e) => e.stopPropagation()}>
+        <div className="mb-sheet-bg">
+          <div className="mb-sheet" role="dialog" aria-modal="true" aria-label={tr('Pindah tahap')}>
             <b className="mb-sheet-t">{move.p.customer}</b>
             <span className="muted">{tr(STATUS_META[num(move.p.status)].label)} → <b>{tr(STATUS_META[move.to].label)}</b></span>
             {ACTIVE_PIPELINE_STATUSES.includes(move.to) && (

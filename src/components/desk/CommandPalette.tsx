@@ -109,8 +109,9 @@ export function CommandPalette({ items, onPage }: { items: NavItem[]; onPage: (p
 
   let lastGroup = '';
   return (
-    <div className="dk-pal-bg" onMouseDown={close}>
-      <div className="dk-pal" role="dialog" aria-modal="true" aria-label={tr('Cari')} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="dk-pal-bg">
+      <div className="dk-pal" role="dialog" aria-modal="true" aria-label={tr('Cari')}>
+        <div className="dk-pal-top">
         <input
           ref={inputRef}
           value={q}
@@ -127,6 +128,8 @@ export function CommandPalette({ items, onPage }: { items: NavItem[]; onPage: (p
             else if (e.key === 'Enter') { e.preventDefault(); choose(hits[sel]); }
           }}
         />
+        <button type="button" className="dk-pal-x" onClick={close} aria-label={tr('Tutup')} title={tr('Tutup (Esc)')}>×</button>
+        </div>
         <div className="dk-pal-list" ref={listRef} role="listbox">
           {hits.length === 0 && <div className="dk-pal-empty">{tr('Tidak ditemukan')}</div>}
           {hits.map((h, i) => {

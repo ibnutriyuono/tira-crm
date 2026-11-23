@@ -6,6 +6,7 @@ import { PURCH_ISSUE_CATS, URGENSI, type PipelineIssue } from '@/lib/issues';
 import { useDataStore } from '@/store/useDataStore';
 import { useUiStore } from '@/store/useUiStore';
 import { useT } from '@/store/useLangStore';
+import { MaxToggle, useModalMax } from '../Modal';
 
 export interface PurchIssueTarget {
   /** RFQ / FUP A, atau PO (prospek) dari tab PO Indent. */
@@ -28,6 +29,7 @@ export function PurchIssueModal({ target, onClose }: { target: PurchIssueTarget;
   const tr = useT();
   const toast = useDataStore((s) => s.toast);
   const [kategori, setKategori] = useState('');
+  const [maxed, toggleMax] = useModalMax('Laporkan masalah');
   const [picked, setPicked] = useState<string[]>([]);
   const [ket, setKet] = useState('');
   const [solusi, setSolusi] = useState('');
@@ -63,11 +65,14 @@ export function PurchIssueModal({ target, onClose }: { target: PurchIssueTarget;
   }
 
   return (
-    <div className="pi-hist-back" onClick={onClose}>
-      <div className="pi-hist pm" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={tr("Laporkan masalah")}>
+    <div className={`pi-hist-back${maxed ? ' max' : ''}`}>
+      <div className={`pi-hist pm${maxed ? ' max' : ''}`} role="dialog" aria-modal="true" aria-label={tr("Laporkan masalah")}>
         <div className="pi-hist-head">
           <b>⚑ {tr("Laporkan masalah —")} {target.noDoc}</b>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr("Tutup")}>×</button>
+          <span className="pi-hist-tools">
+            <MaxToggle on={maxed} onToggle={toggleMax} />
+            <button type="button" className="icon-btn" onClick={onClose} aria-label={tr("Tutup")}>×</button>
+          </span>
         </div>
         <label>{tr("Kategori *")}</label>
         <div className="sa-pills">

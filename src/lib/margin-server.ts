@@ -3,7 +3,9 @@ import { canSeeHpp } from './roles';
 import { checkQuoteMargins, priceKey, type MarginLine, type QuoteLineIn } from './margin-check';
 import { getOpsRules } from './ops-escalation';
 import { asLevel, levelRank, MARGIN_LEVEL_LABEL, marginRank, requiredLevel, type MarginLevel } from './margin-tier';
-import type { SafeUser } from './types';
+import type { Material, Prospect, SafeUser } from './types';
+import { getProspectMaterials, num } from './format';
+import { isFabRow, materialToRow, rowBeratPc, rowUraian, type SpecExtra } from './material-spec';
 
 const up = (s: string | null | undefined) => (s || '').trim().toUpperCase();
 
@@ -24,6 +26,9 @@ export interface MarginApprovalView {
   maxDiscount: number | null;
   /** User ini boleh memutuskan pengajuan ini. */
   canDecide?: boolean;
+  /** penawaran | fupa */
+  source: string;
+  fupaId: string | null;
   requestedByName: string;
   decidedByName: string | null;
   decisionNote: string | null;
@@ -141,6 +146,8 @@ export function approvalView(a: Awaited<ReturnType<typeof prisma.marginApproval.
     lowestMargin: a.lowestMargin ?? null,
     basis: a.basis,
     maxDiscount: a.maxDiscount ?? null,
+    source: a.source || 'penawaran',
+    fupaId: a.fupaId ?? null,
     requestedByName: a.requestedByName,
     decidedByName: a.decidedByName,
     decisionNote: a.decisionNote,
@@ -152,5 +159,51 @@ export function approvalView(a: Awaited<ReturnType<typeof prisma.marginApproval.
       : withLines
         ? { lines: a.items as unknown as (MarginLine & { uraian: string })[] }
         : { lines: (a.items as unknown as (MarginLine & { uraian: string })[]).map((l) => ({ ...l, hpp: null, margin: null, rfqNo: '' })) }),
+  };
+}
+
+/** Baris harga prospek (harga PO / penawaran per material) dalam bentuk baris surat. */
+export function prospectQuoteLines(p: Prospect): QuoteLineIn[] {
+  const rows = (getProspectMaterials(p) as (Material & SpecExtra)[]).map((m) => materialToRow(m));
+  return rows.map((r) => ({
+    line: r.line,
+    uraian: rowUraian(r),
+    grade: r.grade,
+    qty: num(r.pcs),
+    beratPc: isFabRow(r) ? 0 : rowBeratPc(r),
+    hargaKg: num(r.hargaKg),
+    harga: isFabRow(r) ? num(r.hargaUnit) : num(r.hargaKg) * rowBeratPc(r),
+  }));
+}
+
+/**
+ * Cek diskon FUP A: harga PO di prospek (harga jual ke customer) dibanding harga
+ * jual Purchasing (jawaban RFQ) atau saran harga stok — aturan & tingkat sama
+ * dengan Surat Penawaran. Persetujuan yang sudah ada untuk prospek ini (dari
+ * penawaran atau FUP A) berlaku bila tingkatnya cukup dan diskonnya tidak lebih
+ * kecil dari diskon sekarang.
+ */
+export async function fupaDiscountStatus(user: SafeUser, prospectId: string) {
+  const p = await prisma.prospect.findUnique({ where: { id: prospectId } });
+  if (!p) return null;
+  const items = prospectQuoteLines(p as unknown as Prospect);
+  const st = await marginStatus(user, prospectId, items);
+  const level = st.level;
+  const all = await prisma.marginApproval.findMany({ where: { prospectId }, orderBy: { createdAt: 'desc' }, take: 20 });
+  const covers = (a: (typeof all)[number]) =>
+    a.status === 'disetujui' && !!level && levelRank(asLevel(a.level)) >= levelRank(level) && (a.basis !== 'diskon' || (a.maxDiscount ?? -1) >= (st.maxDiscount ?? 0) - 0.05);
+  const ok = all.find(covers);
+  const latest = ok || all.find((a) => a.source === 'fupa') || all[0] || null;
+  const self = !!level && marginRank(user.role) >= levelRank(level);
+  const needs = st.below > 0 && !self && !ok;
+  return {
+    ...st,
+    needs,
+    self,
+    customer: p.customer || '-',
+    approval: latest
+      ? { id: latest.id, status: latest.status, source: latest.source, level: latest.level, maxDiscount: latest.maxDiscount, decidedByName: latest.decidedByName, decisionNote: latest.decisionNote, decidedAt: latest.decidedAt?.toISOString() ?? null, createdAt: latest.createdAt.toISOString(), covers: !!ok && ok.id === latest.id }
+      : null,
+    uraian: items.map((it) => it.uraian || ''),
   };
 }

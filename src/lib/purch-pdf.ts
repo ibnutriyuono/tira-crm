@@ -7,6 +7,10 @@
  *    sudah dibuang server).
  *  - worklistPdf: laporan Permintaan Masuk sesuai filter — KPI per status,
  *    rekap per Line dan daftar dokumen.
+ *  - fupbPdf: formulir satu FUP B (usulan pembelian cabang) + stok gudang +
+ *    kolom tanda tangan.
+ *  - fupbRekapPdf: laporan rekap FUP B sesuai filter — kebutuhan vs stok,
+ *    per cabang, per grade dan daftar usulan.
  * Cetak = PDF yang sama dibuka di iframe lalu print, jadi hasil cetak dan
  * unduhan selalu identik.
  */
@@ -16,6 +20,7 @@ import { WORKFLOW_META, rfqAsWorkflowDoc, workflowStage, type WorkflowStage } fr
 import { VR_CHANNEL_LABEL, VR_STATUS_META, type VendorRequest } from './vendor-request';
 import type { Rfq, RfqItem } from './types';
 import type { PrDoc } from './purchase-attachment';
+import { FUPB_STATUS, itemBerat, itemTotal, type FupbRekapCabang, type FupbRekapGrade, type FupbRow } from './fupb';
 
 type RGB = [number, number, number];
 const NAVY: RGB = [27, 36, 48];
@@ -223,7 +228,7 @@ class Pdf {
       });
       this.y += hh;
     };
-    this.ensure(14);
+    this.ensure(24);
     head();
     rows.forEach((r, ri) => {
       this.font(fs);
@@ -755,6 +760,303 @@ export async function purchaseRequestPdf(d: PrDoc, printedBy: string): Promise<J
   p.y += bh + 3;
 
   p.footer(printedBy, d.showHpp ? 'Dokumen internal — memuat HPP & vendor, jangan dikirim ke customer / vendor' : 'Dokumen internal — jangan dikirim ke customer / vendor');
+  return doc;
+}
+
+// ---------------------------------------------------------------------------
+// FUP B — usulan pembelian cabang.
+
+type PRow = { cells: string[]; color?: (RGB | null)[]; bold?: boolean[]; fill?: RGB };
+const FUPB_TONE: Record<string, RGB> = { blue: STEEL, amber: AMBER, green: GREEN, rust: RUST, slate: MUTED };
+const kgS = (n: number) => `${Math.round(n).toLocaleString('id-ID')} kg`;
+
+export interface FupbPdfInput {
+  f: FupbRow;
+  printedBy: string;
+  /** Ringkasan stok gudang per item (urutan sama dengan f.items), kosong = tidak dicetak. */
+  stok?: { text: string; ok: boolean | null }[];
+  stockAsOf?: string | null;
+  /** Kolom tanda tangan (1-4), diisi manual saat mencetak; kosong = default. */
+  signers?: { label: string; nama: string }[];
+}
+
+export async function fupbPdf({ f, printedBy, stok, stockAsOf, signers }: FupbPdfInput): Promise<JsPDF> {
+  const doc = await newDoc();
+  doc.setProperties({ title: `FUP B ${f.noFupb}`, subject: 'FUP B - usulan pembelian', creator: 'CRM TIRA' });
+  const p = new Pdf(doc, f.noFupb, `${f.cabang} · ${f.customer || 'stok umum'}`, '');
+  p.header();
+  const st = FUPB_STATUS[f.status];
+  p.font(15, 'bold', NAVY);
+  p.text('FUP B - Usulan Pembelian', M, p.y + 2);
+  p.chip((st?.label || f.status).toUpperCase(), W - M, p.y + 2, FUPB_TONE[st?.tone || 'slate'] || STEEL, 'right');
+  p.y += 8;
+
+  p.infoGrid(
+    [
+      ['No. FUP B', f.noFupb],
+      ['Tanggal', fDate(f.tglFupb)],
+      ['Cabang', `${f.cabang}${f.reg ? ` · Regional ${f.reg}` : ''}`],
+      ['Diajukan oleh', `${f.pengaju}${f.createdBy && f.createdBy !== f.pengaju ? ` (diinput ${f.createdBy})` : ''}`],
+      ['Customer', f.customer || '(stok umum cabang)'],
+      ['Kontrak', f.kontrakNomor || '-'],
+      ['Kebutuhan paling awal', fDate(f.estimasi)],
+      ['Status', `${st?.label || f.status}${st?.hint ? ` - ${st.hint}` : ''}`],
+    ],
+    4,
+  );
+
+  const pcs = f.items.reduce((t, i) => t + num(i.qty), 0);
+  const okN = stok ? stok.filter((x) => x.ok).length : 0;
+  p.tiles([
+    { label: 'Item material', value: String(f.items.length), foot: `${qty(pcs)} pcs` },
+    { label: 'Total berat', value: kgS(f.totalBerat), foot: 'dihitung dari ukuran x pcs', c: STEEL },
+    { label: 'Nilai usulan', value: f.totalHarga ? idr(f.totalHarga) : '-', foot: 'harga/kg x berat (harga jual)', c: AMBER },
+    ...(stok ? [{ label: 'Stok gudang cukup', value: `${okN} / ${f.items.length}`, foot: stockAsOf ? `stok per ${fDate(stockAsOf)}` : 'data stok', c: okN === f.items.length ? GREEN : RUST }] : []),
+  ]);
+
+  p.section('Material yang diusulkan');
+  const cols: { h: string; w: number; align?: 'left' | 'right' | 'center' }[] = [
+    { h: 'No', w: 7, align: 'center' },
+    { h: 'Material', w: 56 },
+    { h: 'Pcs', w: 10, align: 'right' },
+    { h: 'Berat/pc (kg)', w: 15, align: 'right' },
+    { h: 'Berat (kg)', w: 16, align: 'right' },
+    { h: 'Harga/kg', w: 17, align: 'right' },
+    { h: 'Total (Rp)', w: 22, align: 'right' },
+    { h: 'Estimasi kebutuhan', w: 19 },
+    { h: 'Sumber spesifikasi', w: 22 },
+  ];
+  if (stok) cols.push({ h: 'Stok gudang (ukuran sama)', w: 56 });
+  p.table(
+    cols,
+    f.items.map((i, k): PRow => {
+      const cells = [
+        String(k + 1),
+        `${i.uraian}${[i.grade, i.bentuk].filter(Boolean).length ? `\n${[i.grade, i.bentuk].filter(Boolean).join(' · ')}` : ''}`,
+        qty(num(i.qty)),
+        qty(num(i.beratPc)),
+        qty(Math.round(itemBerat(i))),
+        num(i.hargaKg) ? Math.round(num(i.hargaKg)).toLocaleString('id-ID') : '-',
+        itemTotal(i) ? Math.round(itemTotal(i)).toLocaleString('id-ID') : '-',
+        fDate(i.estimasi || null),
+        i.stokItemNo ? `stok ${i.stokItemNo}` : 'isi manual',
+      ];
+      const color: (RGB | null)[] = cells.map(() => null);
+      if (stok) {
+        cells.push(stok[k]?.text || '-');
+        color.push(stok[k]?.ok ? GREEN : stok[k]?.ok === false ? RUST : MUTED);
+      }
+      return { cells, color, bold: [false, true, false, false, true, false, true] };
+    }).concat([{ cells: [' ', 'TOTAL', qty(pcs), ' ', qty(Math.round(f.totalBerat)), ' ', f.totalHarga ? Math.round(f.totalHarga).toLocaleString('id-ID') : '-', ' ', ' ', ...(stok ? [' '] : [])], color: [], bold: cols.map(() => true), fill: [232, 236, 241] as RGB }]),
+    7.4,
+  );
+
+  if (f.catatan) p.note('Catatan pengaju', f.catatan, STEEL);
+  if (f.purchNote) p.note('Catatan Purchasing / IPC', f.purchNote, GREEN);
+  p.ensure(37);
+  p.section('Persetujuan');
+  const boxes = (signers?.length ? signers : [
+    { label: 'Diajukan oleh', nama: f.pengaju },
+    { label: `Diketahui oleh BM ${f.cabang}`, nama: '' },
+    { label: 'Diterima oleh Purchasing / IPC', nama: '' },
+  ]).slice(0, 4);
+  const bw = (W - 2 * M - 4 * (boxes.length - 1)) / boxes.length;
+  const bh = 25;
+  p.ensure(bh + 4);
+  boxes.forEach((t, i) => {
+    const x = M + i * (bw + 4);
+    p.draw(LINE);
+    doc.setLineWidth(0.3);
+    doc.rect(x, p.y, bw, bh);
+    p.font(7.5, 'bold', MUTED);
+    p.text(p.split((t.label || '-').toUpperCase(), bw - 6)[0], x + 3, p.y + 4.5);
+    p.draw([170, 180, 192]);
+    doc.line(x + 3, p.y + bh - 12, x + bw - 3, p.y + bh - 12);
+    p.font(7.3, 'normal', MUTED);
+    p.text('Nama:', x + 3, p.y + bh - 7.6);
+    if (t.nama) {
+      p.font(7.8, 'bold', TEXT);
+      p.text(p.split(t.nama, bw - 18)[0], x + 12, p.y + bh - 7.6);
+    }
+    p.font(7.3, 'normal', MUTED);
+    p.text('Tanggal:', x + 3, p.y + bh - 3.2);
+  });
+  p.y += bh + 3;
+
+  if (f.history.length) {
+    p.section('Riwayat');
+    p.table(
+      [
+        { h: 'Waktu', w: 40 },
+        { h: 'Status', w: 30 },
+        { h: 'Oleh', w: 50 },
+        { h: 'Catatan', w: 150 },
+      ],
+      f.history.map((h) => ({
+        cells: [fDateTime(h.at), h.status === 'dibuat' ? 'Diajukan' : h.status === 'diubah' ? 'Diubah' : FUPB_STATUS[h.status as keyof typeof FUPB_STATUS]?.label || h.status, h.by, h.note || '-'],
+        bold: [false, true],
+      })),
+      7.3,
+    );
+  }
+
+  p.footer(printedBy, 'Dokumen internal - harga adalah harga jual, tanpa HPP');
+  return doc;
+}
+
+export interface FupbNeedRow {
+  uraian: string;
+  grade: string;
+  bentuk: string;
+  usulan: number;
+  perCabang: { cabang: string; kg: number }[];
+  pcs: number;
+  kg: number;
+  stokKg: number;
+  beli: number;
+  /** Ukuran tidak lengkap: stok tidak bisa dicocokkan. */
+  manual: boolean;
+  estimasi: string | null;
+}
+
+export interface FupbRekapPdfInput {
+  filterLabel: string;
+  printedBy: string;
+  rows: FupbRow[];
+  kebutuhan: FupbNeedRow[];
+  cabang: FupbRekapCabang[];
+  grade: FupbRekapGrade[];
+  stockAsOf?: string | null;
+  today: string;
+}
+
+export async function fupbRekapPdf({ filterLabel, printedBy, rows, kebutuhan, cabang, grade, stockAsOf, today }: FupbRekapPdfInput): Promise<JsPDF> {
+  const doc = await newDoc();
+  doc.setProperties({ title: 'Rekap FUP B', subject: 'Rekap FUP B - usulan pembelian cabang', creator: 'CRM TIRA' });
+  const p = new Pdf(doc, 'Rekap FUP B', filterLabel, '');
+  p.header();
+  p.font(15, 'bold', NAVY);
+  p.text('Rekap FUP B - Usulan Pembelian Cabang', M, p.y + 2);
+  p.font(8.5, 'normal', MUTED);
+  p.text(`Filter: ${filterLabel}${stockAsOf ? ` · stok gudang per ${fDate(stockAsOf)}` : ''}`, M, p.y + 7.5);
+  p.y += 13;
+
+  const tot = kebutuhan.reduce((t, g) => ({ kg: t.kg + g.kg, stok: t.stok + Math.min(g.stokKg, g.kg), beli: t.beli + g.beli }), { kg: 0, stok: 0, beli: 0 });
+  const rp = rows.reduce((t, r) => t + r.totalHarga, 0);
+  const lewat = cabang.reduce((t, c) => t + c.lewat, 0);
+  p.tiles([
+    { label: 'Usulan FUP B', value: String(rows.length), foot: `${cabang.length} cabang · ${idr(rp)}` },
+    { label: 'Total diminta', value: kgS(tot.kg), foot: `${kebutuhan.length} material`, c: STEEL },
+    { label: 'Bisa dari stok', value: kgS(tot.stok), foot: `${kebutuhan.filter((g) => !g.manual && g.beli <= 0).length} material stok cukup`, c: GREEN },
+    { label: 'Perlu beli', value: kgS(tot.beli), foot: `${kebutuhan.filter((g) => g.beli > 0).length} material`, c: AMBER },
+    { label: 'Lewat estimasi', value: String(lewat), foot: 'usulan terbuka', c: lewat ? RUST : MUTED },
+  ]);
+
+  p.section('Rekap kebutuhan', 'per material persis (grade + bentuk + ukuran), perlu beli = diminta - stok ukuran sama');
+  p.table(
+    [
+      { h: 'No', w: 7, align: 'center' },
+      { h: 'Material', w: 58 },
+      { h: 'Cabang peminta (kg)', w: 50 },
+      { h: 'FUP B', w: 11, align: 'right' },
+      { h: 'Pcs', w: 11, align: 'right' },
+      { h: 'Diminta (kg)', w: 18, align: 'right' },
+      { h: 'Stok ukuran sama (kg)', w: 20, align: 'right' },
+      { h: 'Perlu beli (kg)', w: 22, align: 'right' },
+      { h: 'Kebutuhan paling awal', w: 22 },
+    ],
+    kebutuhan.map((g, k): PRow => {
+      const d = g.estimasi ? daysBetween(today, g.estimasi) : null;
+      return {
+        cells: [
+          String(k + 1),
+          `${g.uraian}\n${[g.grade, g.bentuk].filter(Boolean).join(' · ')}`,
+          g.perCabang.map((c) => `${c.cabang} ${qty(Math.round(c.kg))}`).join(', '),
+          String(g.usulan),
+          qty(g.pcs),
+          qty(Math.round(g.kg)),
+          g.manual ? '-' : qty(Math.round(g.stokKg)),
+          g.manual ? `${qty(Math.round(g.beli))} (cek manual)` : g.beli > 0 ? qty(Math.round(g.beli)) : 'stok cukup',
+          `${fDate(g.estimasi)}${d != null && d < 0 ? `\nlewat ${Math.round(-d)} hari` : ''}`,
+        ],
+        color: [null, null, null, null, null, null, null, g.manual ? MUTED : g.beli > 0 ? AMBER : GREEN, d != null && d < 0 ? RUST : null],
+        bold: [false, true, false, false, false, true, false, true],
+      };
+    }).concat([{ cells: [' ', 'TOTAL', ' ', ' ', qty(kebutuhan.reduce((t, g) => t + g.pcs, 0)), qty(Math.round(tot.kg)), ' ', qty(Math.round(tot.beli)), ' '], color: [], bold: Array(9).fill(true), fill: [232, 236, 241] as RGB }]),
+    7.3,
+  );
+
+  p.section('Rekap per cabang');
+  const sum = (k: keyof FupbRekapCabang) => cabang.reduce((t, c) => t + (c[k] as number), 0);
+  p.table(
+    [
+      { h: 'Cabang', w: 20 },
+      { h: 'FUP B', w: 14, align: 'right' },
+      { h: 'Diajukan', w: 16, align: 'right' },
+      { h: 'Diterima', w: 16, align: 'right' },
+      { h: 'Diproses', w: 16, align: 'right' },
+      { h: 'Selesai', w: 16, align: 'right' },
+      { h: 'Ditolak / batal', w: 18, align: 'right' },
+      { h: 'Lewat estimasi', w: 18, align: 'right' },
+      { h: 'Estimasi <= 14 hari', w: 20, align: 'right' },
+      { h: 'Berat (kg)', w: 22, align: 'right' },
+      { h: 'Total (Rp)', w: 30, align: 'right' },
+      { h: 'Kebutuhan paling awal', w: 26 },
+    ],
+    cabang.map((c): PRow => ({
+      cells: [c.cabang, String(c.usulan), String(c.diajukan || '-'), String(c.diterima || '-'), String(c.diproses || '-'), String(c.selesai || '-'), String(c.ditolak + c.dibatalkan || '-'), String(c.lewat || '-'), String(c.dekat || '-'), qty(Math.round(c.kg)), Math.round(c.rp).toLocaleString('id-ID'), fDate(c.estimasi)],
+      color: [null, null, null, null, null, null, null, c.lewat ? RUST : null, c.dekat ? AMBER : null],
+      bold: [true],
+    })).concat([{ cells: ['TOTAL', String(sum('usulan')), String(sum('diajukan')), String(sum('diterima')), String(sum('diproses')), String(sum('selesai')), String(sum('ditolak') + sum('dibatalkan')), String(sum('lewat')), String(sum('dekat')), qty(Math.round(sum('kg'))), Math.round(sum('rp')).toLocaleString('id-ID'), ' '], color: [], bold: Array(12).fill(true), fill: [232, 236, 241] as RGB }]),
+    7.4,
+  );
+
+  p.section('Rekap per grade', 'grade + bentuk, dengan ukuran terbanyak');
+  p.table(
+    [
+      { h: 'Grade', w: 22 },
+      { h: 'Bentuk', w: 16 },
+      { h: 'FUP B', w: 11, align: 'right' },
+      { h: 'Cabang', w: 30 },
+      { h: 'Pcs', w: 11, align: 'right' },
+      { h: 'Berat (kg)', w: 18, align: 'right' },
+      { h: 'Total (Rp)', w: 24, align: 'right' },
+      { h: 'Kebutuhan paling awal', w: 20 },
+      { h: 'Ukuran terbanyak', w: 80 },
+    ],
+    grade.map((g) => ({
+      cells: [g.grade, g.bentuk, String(g.usulan), g.cabang.join(', '), qty(g.pcs), qty(Math.round(g.kg)), Math.round(g.rp).toLocaleString('id-ID'), fDate(g.estimasi), g.ukuran.map((u) => `${u.uraian} (${qty(Math.round(u.kg))} kg)`).join('\n')],
+      bold: [true],
+    })),
+    7.3,
+  );
+
+  p.section('Daftar usulan', `${rows.length} FUP B`);
+  p.table(
+    [
+      { h: 'No FUP B', w: 30 },
+      { h: 'Tanggal', w: 18 },
+      { h: 'Cabang', w: 13 },
+      { h: 'Pengaju', w: 26 },
+      { h: 'Customer / kontrak', w: 40 },
+      { h: 'Material', w: 60 },
+      { h: 'Berat (kg)', w: 16, align: 'right' },
+      { h: 'Total (Rp)', w: 24, align: 'right' },
+      { h: 'Estimasi', w: 18 },
+      { h: 'Status', w: 18 },
+    ],
+    rows.map((r) => {
+      const st = FUPB_STATUS[r.status];
+      return {
+        cells: [r.noFupb, fDate(r.tglFupb), r.cabang, r.pengaju, `${r.customer || '(stok umum)'}${r.kontrakNomor ? `\nKontrak ${r.kontrakNomor}` : ''}`, r.items.map((i) => `${i.uraian} (${qty(num(i.qty))} pcs)`).join('\n'), qty(Math.round(r.totalBerat)), Math.round(r.totalHarga).toLocaleString('id-ID'), fDate(r.estimasi), st?.label || r.status],
+        color: [null, null, null, null, null, null, null, null, null, FUPB_TONE[st?.tone || 'slate'] || null],
+        bold: [true, false, true, false, false, false, false, false, false, true],
+      };
+    }),
+    7.1,
+  );
+
+  p.footer(printedBy, 'Dokumen internal Purchasing / IPC - harga adalah harga jual, tanpa HPP');
   return doc;
 }
 

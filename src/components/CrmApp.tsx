@@ -46,6 +46,8 @@ import { MarketingModal } from './modals/MarketingModal';
 import { CancelDocModal } from './modals/CancelDocModal';
 import { SalesPlanModal } from './modals/SalesPlanModal';
 import { WeeklyPlanModal } from './modals/WeeklyPlanModal';
+import { HandoverModal } from './modals/HandoverModal';
+import { FupbModal } from './modals/FupbModal';
 import { KontrakModal } from './modals/KontrakModal';
 import { NotificationsModal } from './modals/NotificationsModal';
 import { FollowUpBoardModal } from './modals/FollowUpBoardModal';
@@ -208,6 +210,8 @@ export function CrmApp() {
       <SalesPlanModal />
       <WeeklyPlanModal />
       <KontrakModal />
+      <HandoverModal />
+      <FupbModal />
       <NotificationsModal />
       <FollowUpBoardModal />
       <GmAnalysisModal />

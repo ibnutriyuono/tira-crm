@@ -51,6 +51,9 @@ const NOTIF_META: Record<NotificationType, { icon: () => React.JSX.Element; colo
   kontrak_request: { icon: IconFlag, color: 'violet' },
   kontrak_decided: { icon: IconFlag, color: 'green' },
   kontrak_reminder: { icon: IconFlag, color: 'amber' },
+  handover: { icon: IconFlag, color: 'violet' },
+  fupb_new: { icon: IconBag, color: 'steel' },
+  fupb_status: { icon: IconFlag, color: 'amber' },
   prospect_duplicate: { icon: IconFlag, color: 'amber' },
   lead_new: { icon: IconFlag, color: 'violet' },
   lead_update: { icon: IconFlag, color: 'steel' },
@@ -82,6 +85,16 @@ export function openNotification(n: AppNotification) {
   }
   // Pengumuman dari Admin / GM: cukup ditandai dibaca, isinya sudah tampil di daftar.
   if (n.entity === 'announcement') return;
+  if (n.entity === 'fupb') {
+    useUiStore.setState({ fupbCtx: { id: n.entityId, view: 'detail' } });
+    useUiStore.getState().openModal('fupb');
+    return;
+  }
+  if (n.entity === 'handover') {
+    useUiStore.setState({ handoverCtx: { id: n.entityId, view: 'detail' } });
+    useUiStore.getState().openModal('handover');
+    return;
+  }
   if (n.entity === 'kontrak') {
     useUiStore.setState({ kontrakCtx: { id: n.entityId, view: 'detail' } });
     useUiStore.getState().openModal('kontrak');
@@ -90,6 +103,11 @@ export function openNotification(n: AppNotification) {
   if (n.type === 'margin_request') {
     // VP: daftar persetujuan margin di Ruang Pimpinan.
     useUiStore.getState().openModal('leadDesk');
+    return;
+  }
+  if (n.type === 'margin_decided' && n.entity === 'fupa') {
+    useUiStore.setState({ fupaCtx: { fupaId: n.entityId, sourceRfqId: null, prospectId: null } });
+    useUiStore.getState().openModal('fupa');
     return;
   }
   if (n.type === 'margin_decided') {

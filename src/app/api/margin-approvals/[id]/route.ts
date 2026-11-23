@@ -27,14 +27,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     data: { status: action === 'setuju' ? 'disetujui' : 'ditolak', decidedById: user.id, decidedByName: user.name, decisionNote: catatan || null, decidedAt: new Date() },
   });
   emitCrmEvent('marginApproval:updated', { id });
+  const isFupa = a.source === 'fupa';
   await notify({
     userIds: [a.requestedById],
     type: 'margin_decided',
-    entity: 'prospect',
-    entityId: a.prospectId,
+    entity: isFupa && a.fupaId ? 'fupa' : 'prospect',
+    entityId: isFupa && a.fupaId ? a.fupaId : a.prospectId,
     title: `${action === 'setuju' ? (a.basis === 'diskon' ? '✓ Diskon disetujui' : '✓ Margin disetujui') : (a.basis === 'diskon' ? '✕ Diskon ditolak' : '✕ Margin ditolak')}: ${a.customer}`,
-    message: `${user.name}${catatan ? ` — ${catatan}` : ''}. ${action === 'setuju' ? 'Surat Penawaran dengan harga tersebut sudah bisa diunduh / dikirim.' : 'Revisi harga lalu ajukan lagi bila perlu.'}`.slice(0, 300),
+    message: `${isFupa ? `${a.nomor || 'FUP A'} · ` : ''}${user.name}${catatan ? ` — ${catatan}` : ''}. ${action === 'setuju' ? (isFupa ? 'FUP A sudah bisa dikirim ke Purchasing.' : 'Surat Penawaran dengan harga tersebut sudah bisa diunduh / dikirim.') : 'Revisi harga lalu ajukan lagi bila perlu.'}`.slice(0, 300),
   });
-  await logActivity({ user, action: 'status_change', entity: 'quotation', entityId: a.prospectId, summary: `${action === 'setuju' ? 'Menyetujui' : 'Menolak'} ${a.basis === 'diskon' ? 'diskon' : 'margin'} Surat Penawaran ${a.customer}${catatan ? ` — ${catatan}` : ''}` });
+  await logActivity({ user, action: 'status_change', entity: 'quotation', entityId: a.prospectId, summary: `${action === 'setuju' ? 'Menyetujui' : 'Menolak'} ${a.basis === 'diskon' ? 'diskon' : 'margin'} ${isFupa ? a.nomor || 'FUP A' : 'Surat Penawaran'} ${a.customer}${catatan ? ` — ${catatan}` : ''}` });
   return NextResponse.json({ approval: approvalView(fresh, canSeeHpp(user.role) ? true : user.role === 'bm' ? 'margin' : false) });
 }

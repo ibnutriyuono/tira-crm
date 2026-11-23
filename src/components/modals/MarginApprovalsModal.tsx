@@ -15,7 +15,7 @@ const fmt1 = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 1
 const STATUS_BADGE: Record<string, string> = { menunggu: 'amber', disetujui: 'green', ditolak: 'rust' };
 
 /**
- * Persetujuan Diskon: pengajuan Surat Penawaran dengan diskon dari harga jual
+ * Persetujuan Diskon: pengajuan Surat Penawaran (dan harga PO di FUP A) dengan diskon dari harga jual
  * Purchasing di atas batas Sales (pengajuan lama: margin di bawah batas),
  * untuk BM (cabangnya), RM (regionalnya), GM, VP & Admin. Tingkat yang
  * dibutuhkan mengikuti margin terendah (Batas Waktu & Margin); tombol
@@ -94,6 +94,7 @@ export function MarginApprovalsModal() {
             <div key={a.id} className={`ma-card${a.canDecide ? ' mine' : ''}`}>
               <div className="ma-head">
                 <div>
+                  {a.source === 'fupa' && <span className="badge amber" style={{ marginRight: 6 }} title={tr('Harga PO di FUP A')}>FUP A</span>}
                   <b>{a.customer}</b>{a.nomor ? <span className="muted"> · {a.nomor}</span> : null}
                   <div className="muted">
                     {a.requestedByName} · {a.cabang || '-'}{a.se ? ` · SE ${a.se}` : ''} · {formatDateID(a.createdAt)}
@@ -113,7 +114,7 @@ export function MarginApprovalsModal() {
                     <tr>
                       <th>{tr('Item diskon di atas')} {a.minMargin}%</th>
                       <th className="r">{tr('Harga jual acuan')}</th>
-                      <th className="r">{tr('Harga surat')}</th>
+                      <th className="r">{a.source === 'fupa' ? tr('Harga PO') : tr('Harga surat')}</th>
                       <th className="r">{tr('Diskon')}</th>
                       {low.some((l) => l.margin != null) && <th className="r">{tr('Margin')}</th>}
                       {low.some((l) => l.hpp != null) && <th className="r">HPP</th>}

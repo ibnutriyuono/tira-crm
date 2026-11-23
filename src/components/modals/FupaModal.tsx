@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '../Modal';
 import { CustomerNameInput } from '../CustomerNameInput';
 import { AttachmentList } from '../AttachmentList';
 import { ItemChat } from '../ItemChat';
 import { IconDownload, IconMail, IconSave, IconWa } from '../icons';
 import { MaterialSpecEditor } from '../MaterialSpecEditor';
+import { FupaDiscountPanel, type FupaDiscount } from '../FupaDiscountPanel';
 import { emptyRow, itemToRow, materialRowsToItemRows, materialToRow, rowToItem, type SpecRow } from '@/lib/material-spec';
 import { ATTACHMENT_MAX_BYTES } from '@/lib/constants';
 import { formatFileSize, getProspectMaterials, normalizePhone, todayStr } from '@/lib/format';
@@ -48,6 +49,11 @@ export function FupaModal() {
   const [busy, setBusy] = useState(false);
   /** Unread discussion at the moment the thread was opened, for the heading bubble. */
   const [chatUnread, setChatUnread] = useState(0);
+  const [disc, setDisc] = useState<FupaDiscount | null>(null);
+  const onDisc = useCallback((d: FupaDiscount | null) => setDisc(d), []);
+  const recNow = fupaId ? fupas.find((f) => f.id === fupaId) : null;
+  const discProspectId = ctx?.prospectId || recNow?.prospectId || (ctx?.sourceRfqId ? rfqs.find((r) => r.id === ctx.sourceRfqId)?.prospectId : null) || null;
+  const alreadySent = recNow?.status === 'Terkirim';
 
   useEffect(() => {
     if (!show || !ctx) return;
@@ -188,6 +194,10 @@ export function FupaModal() {
    * Only this button does that — WhatsApp / Email / Excel / Form SPP just save.
    */
   async function sendToPurchasing() {
+    if (disc?.needs && !alreadySent) {
+      toast(`Harga PO ada diskon ${disc.maxDiscount ?? '-'}% — ajukan persetujuan ${disc.levelLabel} dulu (lihat kotak di bawah daftar material).`, 'error');
+      return;
+    }
     await save(true, 'FUP A berhasil dikirim ke modul Purchasing');
   }
 
@@ -223,7 +233,7 @@ export function FupaModal() {
               <button type="button" className="btn btn-wa" disabled={busy} onClick={sendWa}>
                 <IconWa /> {tr("Kirim WhatsApp")}
               </button>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={sendToPurchasing}>
+              <button type="button" className="btn btn-primary" disabled={busy || (!!disc?.needs && !alreadySent)} onClick={sendToPurchasing} title={disc?.needs && !alreadySent ? tr('Menunggu persetujuan diskon harga PO') : undefined}>
                 {tr("Kirim ke Purchasing")}
               </button>
             </>
@@ -262,6 +272,16 @@ export function FupaModal() {
         <label style={{ display: 'block', marginBottom: 8 }}>{tr("Daftar Material Permintaan Pembelian")}</label>
         <MaterialSpecEditor variant="doc" rows={rows} onChange={setRows} />
       </div>
+
+      {show && !alreadySent && (
+        <FupaDiscountPanel
+          prospectId={discProspectId}
+          nomor={noFupa}
+          canEdit={canNow('rfq', 'e')}
+          ensureSaved={() => (fupaId ? Promise.resolve(fupaId) : save(false, 'FUP A disimpan'))}
+          onStatus={onDisc}
+        />
+      )}
 
       <div className="form-grid" style={{ marginTop: 16 }}>
         <div style={{ gridColumn: '1 / -1' }}>

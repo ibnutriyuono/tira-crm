@@ -43,16 +43,16 @@ function readMax(stem: string): boolean {
  * The header's ⤢ button enlarges any popup to the full screen (and back); the
  * choice is remembered per popup in this browser.
  */
-export function Modal({ show, title, wide, wide2, xwide, stickyHead, children, footer, onSubmit }: ModalProps) {
-  const tr = useT();
+/**
+ * Layar penuh untuk popup, diingat per popup (stem judul) di browser ini.
+ * Dipakai Modal dan popup buatan sendiri (Purchasing) supaya perilakunya sama.
+ */
+export function useModalMax(title: string, show = true): [boolean, () => void] {
   const stem = stemOf(title);
   const [maxFor, setMaxFor] = useState<{ stem: string; on: boolean } | null>(null);
   if (show && maxFor?.stem !== stem) setMaxFor({ stem, on: readMax(stem) });
   const maximized = !!maxFor?.on && maxFor.stem === stem;
-
-  if (!show) return null;
-
-  const toggleMax = () => {
+  const toggle = () => {
     const on = !maximized;
     setMaxFor({ stem, on });
     try {
@@ -62,6 +62,31 @@ export function Modal({ show, title, wide, wide2, xwide, stickyHead, children, f
       /* storage unavailable — the toggle still works for this session */
     }
   };
+  return [maximized, toggle];
+}
+
+/** Tombol ⤢ / ⤡ di kepala popup. */
+export function MaxToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const tr = useT();
+  return (
+    <button type="button" className="max-toggle" onClick={onToggle} aria-label={on ? tr("Perkecil") : tr("Perbesar")} title={on ? tr("Perkecil") : tr("Perbesar (layar penuh)")}>
+      {on ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+export function Modal({ show, title, wide, wide2, xwide, stickyHead, children, footer, onSubmit }: ModalProps) {
+  const [maximized, toggleMax] = useModalMax(title, show);
+
+  if (!show) return null;
 
   const body = (
     <>
@@ -77,17 +102,7 @@ export function Modal({ show, title, wide, wide2, xwide, stickyHead, children, f
       <div className={cls}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button type="button" className="max-toggle" onClick={toggleMax} aria-label={maximized ? tr("Perkecil") : tr("Perbesar")} title={maximized ? tr("Perkecil") : tr("Perbesar (layar penuh)")}>
-            {maximized ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-              </svg>
-            )}
-          </button>
+          <MaxToggle on={maximized} onToggle={toggleMax} />
         </div>
         {onSubmit ? (
           <form

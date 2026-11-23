@@ -17,6 +17,7 @@ import { IssueBoard } from './issues/IssueBoard';
 import { isOpenIssue } from '@/lib/issues';
 import { IconEdit, IconTrash, IconWa } from './icons';
 import { AttachmentList } from './AttachmentList';
+import { MaxToggle, useModalMax } from './Modal';
 import { ItemChat } from './ItemChat';
 import { WORKFLOW_META, WORKFLOW_STAGES, workflowStage, type WorkflowStage } from '@/lib/purchasing-workflow';
 import type { VendorRequest } from '@/lib/vendor-request';
@@ -813,6 +814,7 @@ function PurchDetail({
   const canReportIssue = !!me && (isPurchasingRoleClient(me.role) || me.role === 'admin');
   const src = useDataStore((s) => (doc.jenis === 'RFQ' ? s.rfqs.find((r) => r.id === doc.id) : s.fupas.find((f) => f.id === doc.id)));
   const [printing, setPrinting] = useState(false);
+  const [maxDoc, toggleMaxDoc] = useModalMax('Purchasing — detail dokumen');
   async function printDoc(mode: 'print' | 'pdf') {
     if (!src) return;
     setPrinting(true);
@@ -835,8 +837,8 @@ function PurchDetail({
   }
 
   return (
-    <div className="dialog-backdrop" role="dialog" aria-modal="true" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(17,22,28,.45)', display: 'grid', placeItems: 'center', zIndex: 60, padding: 16 }}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 8, width: 'min(1180px, 100%)', maxHeight: '90vh', overflow: 'auto', padding: 18 }}>
+    <div className="dialog-backdrop" role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(17,22,28,.45)', display: 'grid', placeItems: 'center', zIndex: 60, padding: maxDoc ? 8 : 16 }}>
+      <div className={`modal-card${maxDoc ? ' max' : ''}`} style={{ background: 'var(--surface)', borderRadius: maxDoc ? 6 : 8, width: maxDoc ? '100%' : 'min(1180px, 100%)', height: maxDoc ? '100%' : undefined, maxHeight: maxDoc ? 'none' : '90vh', overflow: 'auto', padding: 18, boxSizing: 'border-box' }}>
         <div className="panel-head" style={{ paddingLeft: 0, paddingRight: 0 }}>
           <h2 style={{ margin: 0 }}>
             {doc.jenis === 'RFQ' ? 'RFQ' : 'FUP A'} {doc.noDoc || tr("(tanpa nomor)")}
@@ -851,7 +853,8 @@ function PurchDetail({
             {canReportIssue && (
               <button type="button" className="btn btn-outline btn-sm btn-flag" onClick={() => setReport(true)}>⚑ {tr("Laporkan masalah")}</button>
             )}
-            <button type="button" className="close-x" onClick={onClose}>×</button>
+            <MaxToggle on={maxDoc} onToggle={toggleMaxDoc} />
+            <button type="button" className="close-x" onClick={onClose} aria-label={tr("Tutup")}>×</button>
           </span>
         </div>
         {report && (

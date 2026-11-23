@@ -354,8 +354,8 @@ export function TeamChatWidget() {
       )}
 
       {picker && (
-        <div className="tc-overlay" onClick={() => setPicker(null)}>
-          <div className="tc-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="tc-overlay">
+          <div className="tc-modal" role="dialog" aria-modal="true">
             {picker === 'dm' && (
               <>
                 <div className="tc-modal-head">
