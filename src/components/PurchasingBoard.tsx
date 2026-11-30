@@ -822,11 +822,25 @@ function PurchDetail({
       const isRfq = doc.jenis === 'RFQ';
       const f = src as Fupa;
       // FUP A dicetak dengan tata letak yang sama: kolom FUP A dipetakan ke bentuk RFQ.
-      const rfq = (isRfq ? src : { ...f, noRfq: f.noFupa, tglRfq: f.tglFupa, jawabanRfqAt: f.jawabanFupaAt, jawabanRfqDikirim: f.jawabanFupaDikirim }) as Rfq & { hppHidden?: boolean };
+      // FUP A: harga jual, HPP & vendor diambil dari RFQ rujukannya (atau RFQ prospek yang sama).
+      const allRfqs = useDataStore.getState().rfqs.filter((r) => !r.cancelledAt);
+      let refs: Rfq[] = [];
+      if (!isRfq) {
+        refs = f.sourceRfqId ? allRfqs.filter((r) => r.id === f.sourceRfqId) : [];
+        if (!refs.length && f.sourceNoRfq) refs = allRfqs.filter((r) => r.noRfq === f.sourceNoRfq);
+        if (!refs.length && f.prospectId) refs = allRfqs.filter((r) => r.prospectId === f.prospectId);
+      }
+      const { attachRfqRef } = await import('@/lib/purchase-attachment');
+      const base = (isRfq ? src : { ...f, noRfq: f.noFupa, tglRfq: f.tglFupa, jawabanRfqAt: f.jawabanFupaAt, jawabanRfqDikirim: f.jawabanFupaDikirim }) as Rfq & { hppHidden?: boolean };
+      const rfq = (isRfq ? base : { ...base, items: attachRfqRef(base.items || [], refs), hppHidden: base.hppHidden || refs.some((r) => (r as Rfq & { hppHidden?: boolean }).hppHidden) }) as Rfq & { hppHidden?: boolean };
+      const refRfqs = refs.map((r) => {
+        const its = (r.items || []) as RfqItem[];
+        return { no: r.noRfq || '-', tgl: r.tglRfq || null, status: r.status, answeredBy: r.jawabanByName || '', answeredAt: r.jawabanRfqAt || null, priced: its.filter((x) => num(x.hargaPurchasing) > 0 || x.noQuote).length, total: its.length };
+      });
       const showVendor = canSeeVendors(me?.role);
       const vendorRequests = showVendor ? (await api.get<{ requests: VendorRequest[] }>(`/api/vendor-requests?${isRfq ? 'rfqId' : 'fupaId'}=${src.id}`).catch(() => ({ requests: [] }))).requests : [];
       const { rfqPdf, pdfDownload, pdfPrint } = await import('@/lib/purch-pdf');
-      const pdf = await rfqPdf({ rfq, vendorRequests, printedBy: me?.name || '-', showHpp: canSeeHpp(me?.role) && !rfq.hppHidden, showVendor, jenis: doc.jenis });
+      const pdf = await rfqPdf({ rfq, vendorRequests, printedBy: me?.name || '-', showHpp: canSeeHpp(me?.role) && !rfq.hppHidden, showVendor, jenis: doc.jenis, refRfqs });
       if (mode === 'pdf') pdfDownload(pdf, `${isRfq ? 'RFQ' : 'FUP_A'}_${rfq.noRfq || src.id}.pdf`);
       else pdfPrint(pdf);
     } catch (e) {

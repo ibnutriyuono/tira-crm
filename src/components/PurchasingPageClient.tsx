@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkspaceSwitch } from './WorkspaceSwitch';
+import { canSwitchWorkspace } from '@/lib/roles';
 import { isPurchasingRoleClient } from '@/lib/doc-lines';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -79,6 +81,7 @@ export function PurchasingPageClient() {
               <h1 style={{ margin: 0 }}>{tr("Purchasing TIRA")}</h1>
               <span className="sub">{tr("Steel Division · PT. TIRA AUSTENITE,")} <span style={{ textTransform: 'none' }}>{tr("Tbk")}</span></span>
             </div>
+            <WorkspaceSwitch current="scm" />
           </div>
           <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <span className="pic-chip">
@@ -95,7 +98,7 @@ export function PurchasingPageClient() {
             </button>
             {/* Purchasing lives only in this workspace; other roles arrive from
                 the CRM and need a way back. */}
-            {!isPurchasingRoleClient(currentUser?.role) && (
+            {!isPurchasingRoleClient(currentUser?.role) && !canSwitchWorkspace(currentUser?.role) && (
               <Link className="btn btn-ghost-dark btn-sm" href="/">{tr("← Kembali ke CRM")}</Link>
             )}
             {canAktivitas && (

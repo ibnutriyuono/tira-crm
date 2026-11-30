@@ -44,6 +44,9 @@ export interface PipelineIssue {
   docJenis?: string | null;
   docId?: string | null;
   noDoc?: string | null;
+  /** Permintaan persetujuan (lib/issue-approval.ts). */
+  persetujuan?: import('./issue-approval').IssueApproval[];
+  penyetujuIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -69,9 +72,9 @@ export const ISSUE_CATS: { key: string; label: string; pjRoles: string[]; purch?
 export const PURCH_ISSUE_CATS = ISSUE_CATS.filter((c) => c.purch);
 
 /** Thread diskusi masalah: kartu prospek, atau dokumen RFQ / FUP A bila tanpa prospek. */
-export function issueChat(i: Pick<PipelineIssue, 'prospectId'>): { entity: 'prospect' | 'rfq' | 'fupa'; id: string } {
-  const m = /^doc:(rfq|fupa):(.+)$/.exec(i.prospectId || '');
-  return m ? { entity: m[1] as 'rfq' | 'fupa', id: m[2] } : { entity: 'prospect', id: i.prospectId };
+export function issueChat(i: Pick<PipelineIssue, 'prospectId'>): { entity: 'prospect' | 'rfq' | 'fupa' | 'fupb'; id: string } {
+  const m = /^doc:(rfq|fupa|fupb):(.+)$/.exec(i.prospectId || '');
+  return m ? { entity: m[1] as 'rfq' | 'fupa' | 'fupb', id: m[2] } : { entity: 'prospect', id: i.prospectId };
 }
 export const ISSUE_CAT_KEYS = ISSUE_CATS.map((c) => c.key);
 export const issueCatLabel = (k: string) => ISSUE_CATS.find((c) => c.key === k)?.label || k;

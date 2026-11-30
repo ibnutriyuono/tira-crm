@@ -5,12 +5,14 @@ import { api } from '@/lib/api-client';
 import { getSocket } from '@/lib/socket-client';
 import { CABANG_LIST } from '@/lib/constants';
 import { formatRupiah, normalizeLine, num } from '@/lib/format';
+import { rpShort } from '@/lib/customer-profile';
 import { buildPoIndent } from '@/lib/po-indent';
 import { rfqAsWorkflowDoc, workflowStage } from '@/lib/purchasing-workflow';
 import { buildTargetAchievement } from '@/lib/target-achievement';
 import { avlOf, expiringDocs } from '@/lib/vendor-profile';
 import { hasHpp, hppIdr } from '@/lib/rfq-price';
 import { issueCatLabel, isOpenIssue } from '@/lib/issues';
+import { approvalsAwaiting } from '@/lib/issue-approval';
 import { canApproveVendor, isOpsLead } from '@/lib/roles';
 import { useDataStore } from '@/store/useDataStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -277,6 +279,20 @@ export function LeadDesk({ onOpenRfq, onGoTab }: LeadDeskProps) {
       );
   }
 
+  // Permintaan persetujuan di masalah (Sales / Purchasing) yang menunggu jawaban saya.
+  issues.forEach((i) =>
+    approvalsAwaiting(i, me?.id).forEach((a) =>
+      decisions.unshift({
+        id: `a:${i.id}:${a.id}`,
+        kind: tr('MOHON PERSETUJUAN'),
+        tone: 'vio',
+        name: `${i.customer} · ${a.judul}`,
+        sub: `${tr('Diminta')} ${a.mintaNama} · ${i.cabang || '-'}${a.detail ? ` · ${a.detail}` : ''}`,
+        acts: [{ label: tr('Buka & jawab'), run: () => openIssue(i.id) }],
+      }),
+    ),
+  );
+
   const kpis = ops
     ? [
         { lb: tr('RFQ BELUM DIJAWAB'), v: String(unanswered.length), sub: `${overdueRfq.length} ${tr('lewat')} ${rules.rfqEskalasiHari} ${tr('hari')}`, tone: 'blu', go: () => onGoTab?.('masuk') },
@@ -287,9 +303,9 @@ export function LeadDesk({ onOpenRfq, onGoTab }: LeadDeskProps) {
         { lb: tr('DOKUMEN VENDOR'), v: String(docSoon.length), sub: tr('habis ≤ 30 hari'), tone: 'gry', go: () => onGoTab?.('vendor') },
       ]
     : [
-        { lb: tr('OMZET BULAN INI'), v: formatRupiah(ach.real), sub: ach.target ? `${Math.round((ach.real / ach.target) * 100)}% ${tr('dari target')}` : tr('target belum diisi'), tone: ach.target && ach.real < ach.target * ach.pace ? 'org' : 'grn' },
-        { lb: tr('OMZET YTD'), v: ach.ytdTarget ? `${Math.round((ach.ytdReal / ach.ytdTarget) * 100)}%` : '–', sub: `${formatRupiah(ach.ytdReal)}`, tone: 'grn' },
-        { lb: tr('PIPELINE TERBUKA'), v: formatRupiah(pipeline), sub: ach.target ? `${tr('coverage')} ${fmt1(pipeline / Math.max(1, ach.target - ach.real))}×` : '', tone: 'blu' },
+        { lb: tr('OMZET BULAN INI'), v: rpShort(ach.real), full: formatRupiah(ach.real), sub: ach.target ? `${Math.round((ach.real / ach.target) * 100)}% ${tr('dari target')}` : tr('target belum diisi'), tone: ach.target && ach.real < ach.target * ach.pace ? 'org' : 'grn' },
+        { lb: tr('OMZET YTD'), v: ach.ytdTarget ? `${Math.round((ach.ytdReal / ach.ytdTarget) * 100)}%` : '–', sub: `${rpShort(ach.ytdReal)}`, full: formatRupiah(ach.ytdReal), tone: 'grn' },
+        { lb: tr('PIPELINE TERBUKA'), v: rpShort(pipeline), full: formatRupiah(pipeline), sub: ach.target ? `${tr('coverage')} ${fmt1(pipeline / Math.max(1, ach.target - ach.real))}×` : '', tone: 'blu' },
         { lb: tr('MARGIN RATA-RATA'), v: avgMargin == null ? '–' : `${fmt1(avgMargin)}%`, sub: tr('jawaban RFQ ber-HPP'), tone: avgMargin != null && avgMargin < rules.stockMarginPct ? 'red' : 'grn' },
         { lb: tr('BARANG TELAT'), v: String(lateItems.length), sub: tr('Operation'), tone: 'red' },
         { lb: tr('MENUNGGU VP'), v: String(marginWait.length + escIssues.length), sub: `${marginWait.length} ${tr('margin')} · ${escIssues.length} ${tr('eskalasi')}`, tone: 'vio' },
@@ -317,7 +333,7 @@ export function LeadDesk({ onOpenRfq, onGoTab }: LeadDeskProps) {
         {kpis.map((k) => (
           <button key={k.lb} type="button" className={`ld-kpi ${k.tone}`} onClick={'go' in k && k.go ? k.go : undefined} disabled={!('go' in k && k.go && onGoTab)}>
             <span className="lb">{k.lb}</span>
-            <span className="n">{k.v}</span>
+            <span className="n" title={'full' in k && k.full ? String(k.full) : undefined}>{k.v}</span>
             <span className="sub">{k.sub}</span>
           </button>
         ))}
@@ -405,8 +421,8 @@ export function LeadDesk({ onOpenRfq, onGoTab }: LeadDeskProps) {
                     return (
                       <tr key={k}>
                         <td>{tr('Sales')} · {k}</td>
-                        <td className="r mono">{formatRupiah(x.target)}</td>
-                        <td className="r mono">{formatRupiah(x.real)}</td>
+                        <td className="r mono nowrap" title={formatRupiah(x.target)}>{rpShort(x.target)}</td>
+                        <td className="r mono nowrap" title={formatRupiah(x.real)}>{rpShort(x.real)}</td>
                         <td className={`r mono ${pct == null ? '' : pct >= 100 ? 'ok' : pct >= 80 ? 'warn' : 'bad'}`}>{pct == null ? '–' : `${pct}%`}</td>
                       </tr>
                     );
@@ -440,7 +456,7 @@ export function LeadDesk({ onOpenRfq, onGoTab }: LeadDeskProps) {
                 { h: tr('Database Vendor'), lines: [[tr('Menunggu keputusan AVL'), String(avlWait.length)], [tr('Dokumen habis ≤ 30 hari'), `${docSoon.length} vendor`], [tr('Vendor aktif'), String(vendors.filter((v) => avlOf(v) === 'aktif').length)]] },
               ]
             : [
-                { h: tr('Sales (GM)'), lines: [[tr('Pipeline terbuka'), formatRupiah(pipeline)], [tr('Prospek Negosiasi'), String(nego.length)], [tr('Masalah Sales terbuka'), String(issues.filter((i) => i.sumber !== 'purchasing' && isOpenIssue(i)).length)]] },
+                { h: tr('Sales (GM)'), lines: [[tr('Pipeline terbuka'), rpShort(pipeline)], [tr('Prospek Negosiasi'), String(nego.length)], [tr('Masalah Sales terbuka'), String(issues.filter((i) => i.sumber !== 'purchasing' && isOpenIssue(i)).length)]] },
                 { h: tr('Operation (GM Operation)'), lines: [[tr('RFQ belum dijawab'), String(unanswered.length)], [tr('Barang telat'), `${lateItems.length} item`], [tr('Masalah Purchasing terbuka'), String(purchOpen.length + purchIssues.length)]] },
                 { h: tr('Margin & harga'), lines: [[tr('Margin rata-rata RFQ'), avgMargin == null ? '–' : `${fmt1(avgMargin)}%`], [tr('Target margin'), `${rules.stockMarginPct}%`], [tr('Batas diskon Sales / BM / GM / VP'), `${rules.discSe} / ${rules.discBm} / ${rules.discGm} / ${rules.discVp}%`], [tr('Pengajuan diskon menunggu'), String(marginWait.length)]] },
               ]

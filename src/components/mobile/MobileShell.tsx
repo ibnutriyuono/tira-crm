@@ -10,6 +10,7 @@ import { useCan } from '@/hooks/useCan';
 import { setPhonePref } from '@/hooks/usePhoneMode';
 import { useT } from '@/store/useLangStore';
 import { LangSwitch } from '../LangSwitch';
+import { WorkspaceSwitch } from '../WorkspaceSwitch';
 import { MobileToday } from './MobileToday';
 import { MobilePipeline } from './MobilePipeline';
 import { MobileCustomers } from './MobileCustomers';
@@ -65,6 +66,7 @@ export function MobileShell() {
           <b>CRM <span>TIRA</span></b>
           <small>{me.name} · {ROLE_LABELS[me.role] || me.role}{scope ? ` · ${scope}` : ''}</small>
         </div>
+        <WorkspaceSwitch current="crm" variant="compact" />
         <button type="button" className="mb-bell" aria-label={tr('Notifikasi')} onClick={() => openModal('notifications')}>
           🔔{unread > 0 && <span>{unread > 9 ? '9+' : unread}</span>}
         </button>

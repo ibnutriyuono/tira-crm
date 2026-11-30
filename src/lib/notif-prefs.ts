@@ -18,9 +18,9 @@ export interface NotifCategory {
 
 export const NOTIF_CATEGORIES: NotifCategory[] = [
   { key: 'rfq', label: 'RFQ / FUP A', hint: 'baru masuk (Purchasing), FUP A dikirim atas nama Sales, dijawab, selesai, dibatalkan', def: 'langsung', types: ['rfq_new', 'fupa_new', 'fupa_submitted', 'rfq_answered', 'fupa_answered', 'rfq_done', 'fupa_done', 'rfq_cancelled', 'fupa_cancelled'] },
-  { key: 'chat', label: 'Diskusi baru di kartu', hint: 'prospek, RFQ, FUP A', def: 'ringkasan', types: ['prospect_chat', 'rfq_chat', 'fupa_chat'] },
+  { key: 'chat', label: 'Diskusi baru di kartu', hint: 'prospek, RFQ, FUP A, FUP B', def: 'ringkasan', types: ['prospect_chat', 'rfq_chat', 'fupa_chat', 'fupb_chat'] },
   { key: 'fu', label: 'Follow-up hari ini / terlambat', hint: 'jadwal follow-up prospek', def: 'ringkasan', types: ['followup_due', 'followup_overdue'] },
-  { key: 'issue', label: 'Masalah pipeline', hint: 'usulan, ditugaskan, perkembangan, eskalasi', def: 'langsung', types: ['issue_proposed', 'issue_new', 'issue_update', 'issue_escalated'] },
+  { key: 'issue', label: 'Masalah pipeline', hint: 'usulan, ditugaskan, perkembangan, eskalasi, permintaan persetujuan', def: 'langsung', types: ['issue_proposed', 'issue_new', 'issue_update', 'issue_escalated', 'issue_approval'] },
   { key: 'trip', label: 'Perjalanan dinas', hint: 'perlu persetujuan, disetujui/ditolak, ikut sebagai peserta', def: 'langsung', types: ['trip_submitted', 'trip_approved', 'trip_rejected', 'trip_scheduled', 'trip_cancelled'] },
   { key: 'target', label: 'Target', hint: 'target cabang perlu dibagi, target Sales ditetapkan', def: 'ringkasan', types: ['target_allocate', 'target_assigned'] },
   { key: 'admin', label: 'Antrian Admin', hint: 'tugas faktur & dokumen PO/DO', def: 'ringkasan', types: ['admin_task'] },

@@ -25,9 +25,10 @@ import { canNow, useCan } from '@/hooks/useCan';
 import { useDataStore } from '@/store/useDataStore';
 import { useUiStore } from '@/store/useUiStore';
 import { IssueDetail, IssueForm, issueAgeText, nameOf, useRoster } from './shared';
+import { approvalPendingCount, approvalsAwaiting } from '@/lib/issue-approval';
 
 import { useT } from '@/store/useLangStore';
-type StFilter = 'aktif' | 'usulan' | 'selesai' | 'semua';
+type StFilter = 'aktif' | 'usulan' | 'setuju' | 'selesai' | 'semua';
 const up = (s: string | null | undefined) => (s || '').trim().toUpperCase();
 const PURCH_CATS = ['stok', 'leadtime'];
 
@@ -107,9 +108,11 @@ export function IssueBoard({ variant }: { variant: 'board' | 'purchasing' }) {
   const doneMonth = scoped.filter((i) => i.status === 'selesai' && (i.selesaiAt || '').slice(0, 7) === thisMonth);
   const donePrev = scoped.filter((i) => i.status === 'selesai' && (i.selesaiAt || '').slice(0, 7) === prevMonth);
 
-  const list = scoped
+  // Permintaan persetujuan yang menunggu jawaban user ini (lintas cabang / filter).
+  const awaitingMe = real.filter((i) => approvalsAwaiting(i, me?.id).length > 0);
+  const list = (st === 'setuju' ? awaitingMe : scoped)
     .filter((i) => (st === 'aktif' ? isOpenIssue(i) : st === 'usulan' ? i.status === 'usulan' : st === 'selesai' ? i.status === 'selesai' || i.status === 'ditolak' : true))
-    .filter((i) => (purch ? pview === 'semua' || (me && (pview === 'pj' ? i.pjIds.includes(me.id) : i.diajukanOleh === me.id)) : !mine || (me && i.pjIds.includes(me.id))))
+    .filter((i) => st === 'setuju' || (purch ? pview === 'semua' || (me && (pview === 'pj' ? i.pjIds.includes(me.id) : i.diajukanOleh === me.id)) : !mine || (me && i.pjIds.includes(me.id))))
     .filter((i) => !purchCat || PURCH_CATS.includes(i.kategori))
     .filter((i) => !cat || i.kategori === cat)
     .sort((a, b) => Number(lewatSla(b, today)) - Number(lewatSla(a, today)) || daysSince(b.dilaporAt || b.createdAt, today) - daysSince(a.dilaporAt || a.createdAt, today));
@@ -177,6 +180,7 @@ export function IssueBoard({ variant }: { variant: 'board' | 'purchasing' }) {
   const chips: [StFilter, string, number][] = [
     ['aktif', 'Aktif', open.length],
     ['usulan', purch ? 'Menunggu GM Operation' : 'Usulan ke BM', usulan.length],
+    ['setuju', '🗳 Persetujuan saya', awaitingMe.length],
     ['selesai', 'Selesai / ditolak', scoped.filter((i) => i.status === 'selesai' || i.status === 'ditolak').length],
     ['semua', 'Semua', scoped.length],
   ];
@@ -272,7 +276,9 @@ export function IssueBoard({ variant }: { variant: 'board' | 'purchasing' }) {
             const meta = ISSUE_STATUS_META[i.status];
             return (
               <button key={i.id} type="button" className={`issue-item${i.id === selId ? ' on' : ''}`} onClick={() => { setSelId(i.id); setLapor(null); }}>
-                <div className="r1"><b>{i.customer}</b><span className={`badge ${meta.badge}`}>{meta.label}</span></div>
+                <div className="r1"><b>{i.customer}</b>
+                  {approvalsAwaiting(i, me?.id).length > 0 ? <span className="badge violet">🗳 {tr('perlu persetujuan Anda')}</span> : approvalPendingCount(i) > 0 ? <span className="badge amber">🗳 {tr('menunggu persetujuan')}</span> : null}
+                  <span className={`badge ${meta.badge}`}>{meta.label}</span></div>
                 <div className="r2">{issueCatLabel(i.kategori)}{i.noDoc ? ` · ${i.noDoc}` : ''} · {i.se || '-'} · {i.cabang || '-'}{!purch && <> · <span className="mono">{formatRupiah(valueOf(i))}</span></>}</div>
                 <div className="r3">
                   <span>{tr("PJ:")} {i.pjIds.length ? i.pjIds.map((id, k) => `${nameOf(roster, id)}${k === 0 && i.pjIds.length > 1 ? '*' : ''}`).join(', ') : i.status === 'usulan' ? `menunggu ${issueLeadLabel(i)} (dari ${i.diajukanNama || 'Sales'})` : '-'}</span>

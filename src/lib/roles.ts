@@ -29,6 +29,14 @@ export function isGmLevel(role: string | null | undefined): boolean {
   return role === 'gm' || role === 'vp';
 }
 
+/**
+ * Role yang bisa berpindah antara UI CRM (/) dan UI SCM / Purchasing
+ * (/purchasing) lewat tombol "CRM | SCM" di kepala halaman. Saat ini VP.
+ */
+export function canSwitchWorkspace(role: string | null | undefined): boolean {
+  return role === 'vp';
+}
+
 /** Pimpinan operasional: GM Operation dan VP. */
 export function isOpsLead(role: string | null | undefined): boolean {
   return role === 'gmops' || role === 'vp';
@@ -104,6 +112,11 @@ export function canEditPoIndent(role: string | null | undefined): boolean {
  */
 export function canSeeHpp(role: string | null | undefined): boolean {
   return role === 'rm' || role === 'gm' || isOpsLead(role) || role === 'admin' || role === 'purchasing' || role === 'purchasing05';
+}
+
+/** Margin % jawaban RFQ (tanpa HPP / vendor): role ber-HPP + BM. */
+export function canSeeMarginPct(role: string | null | undefined): boolean {
+  return canSeeHpp(role) || role === 'bm';
 }
 
 /** Menugaskan kunjungan ke Sales: BM (cabangnya), GM dan VP. */

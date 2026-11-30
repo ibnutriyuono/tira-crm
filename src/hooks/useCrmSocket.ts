@@ -1,5 +1,5 @@
 'use client';
-import { canSeeHpp } from '@/lib/roles';
+import { canSeeMarginPct } from '@/lib/roles';
 
 import { canSeeVendors } from '@/lib/roles';
 import { isPurchasingRoleClient } from '@/lib/doc-lines';
@@ -99,7 +99,7 @@ export function useCrmSocket() {
       if (!allowedInStore('doc', r)) return useDataStore.getState().removeRfq(r.id);
       const prev = useDataStore.getState().rfqs.find((x) => x.id === r.id);
       // Event socket selalu tanpa HPP / margin / catatan internal; role ber-hak mengambil versi lengkap.
-      if (r.hppHidden && canSeeHpp(useDataStore.getState().currentUser?.role)) {
+      if (r.hppHidden && canSeeMarginPct(useDataStore.getState().currentUser?.role)) {
         api
           .get<{ rfq: Rfq }>(`/api/rfqs/${r.id}`)
           .then((x) => useDataStore.getState().upsertRfq(x.rfq))
@@ -118,7 +118,7 @@ export function useCrmSocket() {
     const onFupaUpsert = (f: Fupa & { hppHidden?: boolean }) => {
       if (!allowedInStore('doc', f)) return useDataStore.getState().removeFupa(f.id);
       const prev = useDataStore.getState().fupas.find((x) => x.id === f.id);
-      if (f.hppHidden && canSeeHpp(useDataStore.getState().currentUser?.role)) {
+      if (f.hppHidden && canSeeMarginPct(useDataStore.getState().currentUser?.role)) {
         api
           .get<{ fupa: Fupa }>(`/api/fupas/${f.id}`)
           .then((x) => useDataStore.getState().upsertFupa(x.fupa))
@@ -247,7 +247,7 @@ export function useCrmSocket() {
       if (!me) return;
       const known = st.issues.some((x) => x.id === i.id);
       const wide = me.role === 'gm' || me.role === 'vp' || me.role === 'gmops' || me.role === 'marketing' || me.role === 'admin' || me.role === 'purchasing';
-      const visible = wide || (Array.isArray(i.pjIds) && i.pjIds.includes(me.id)) || st.prospects.some((p) => p.id === i.prospectId);
+      const visible = wide || (Array.isArray(i.pjIds) && i.pjIds.includes(me.id)) || (Array.isArray(i.penyetujuIds) && i.penyetujuIds.includes(me.id)) || st.prospects.some((p) => p.id === i.prospectId);
       if (known || visible) st.upsertIssue(i);
     };
     const onGroupDelete = ({ id }: { id: string }) => useDataStore.getState().removeCustomerGroup(id);

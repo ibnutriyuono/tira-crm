@@ -214,6 +214,8 @@ export function ProspectFormModal() {
 
   // Lampiran FUP A (Purchasing): dicetak dari data prospek yang tersimpan.
   const allRfqs = useDataStore((s) => s.rfqs);
+  // Jawaban RFQ prospek ini (yang sudah dikirim Purchasing) — tampil di atas saran harga per item.
+  const prospectRfqs = useMemo(() => (editing ? allRfqs.filter((r) => r.prospectId === editing.id && !r.cancelledAt && r.jawabanRfqDikirim) : []), [allRfqs, editing]);
   const canPrintFupaAtt = canSeeHpp(currentUser?.role) || isPurchasingRoleClient(currentUser?.role || '');
   const [printing, setPrinting] = useState(false);
   async function printFupaAtt(mode: 'print' | 'pdf') {
@@ -529,7 +531,7 @@ export function ProspectFormModal() {
         )}
         <div className="full">
           <label>{tr("Daftar Material")}</label>
-          <MaterialSpecEditor variant="prospek" rows={rows} onChange={setRows} hideSummary cabang={cabang} />
+          <MaterialSpecEditor variant="prospek" rows={rows} onChange={setRows} hideSummary cabang={cabang} rfqs={prospectRfqs} />
           {hasFab && (
             <div style={{ marginTop: 10, padding: '10px 12px', border: '1px solid #EEDFC8', borderRadius: 8, background: '#FFFBF4' }}>
               <label style={{ display: 'block', marginBottom: 6 }}>{tr("Gambar kerja Line 05 (maks.")} {formatFileSize(ATTACHMENT_MAX_BYTES)}{tr("/file)")}</label>

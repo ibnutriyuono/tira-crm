@@ -2,6 +2,7 @@
 
 import { classify, formatRupiah, num, isPenawaranPending } from '@/lib/format';
 import type { Prospect } from '@/lib/types';
+import { rpShort } from '@/lib/customer-profile';
 
 import { useT } from '@/store/useLangStore';
 export function KpiGrid({ list }: { list: Prospect[] }) {
@@ -22,28 +23,33 @@ export function KpiGrid({ list }: { list: Prospect[] }) {
   const omzetList = doList.filter((r) => r.terfaktur);
   const gitList = doList.filter((r) => !r.terfaktur);
   const activity = list.filter((r) => classify(r) === 'Activity');
+  const lostValue = lost.reduce((s, r) => s + num(r.value), 0);
+  const omzetValue = omzetList.reduce((s, r) => s + num(r.value), 0);
+  const gitValue = gitList.reduce((s, r) => s + num(r.value), 0);
+  // Nilai Rupiah ditampilkan ringkas (Rp 32,64 M) supaya muat di kartu; angka penuh di tooltip.
+  const rp = (v: number) => <span title={formatRupiah(v)}>{rpShort(v)}</span>;
 
   return (
-    <div className="kpi-grid">
+    <div className="kpi-grid kpi-sum">
       <div className="kpi">
         <div className="label">{tr("Total Prospek")}</div>
         <div className="value">{total.toLocaleString('id-ID')}</div>
-        <div className="foot">{tr("Total nilai")} {formatRupiah(totalValue)}</div>
+        <div className="foot">{tr("Total nilai")} {rp(totalValue)}</div>
       </div>
       <div className="kpi aktif">
         <div className="label">{tr("Aktif Pipeline")}</div>
         <div className="value">{aktif.length.toLocaleString('id-ID')}</div>
-        <div className="foot">{formatRupiah(aktifValue)}</div>
+        <div className="foot">{rp(aktifValue)}</div>
       </div>
       <div className="kpi won">
         <div className="label">{tr("Won")}</div>
         <div className="value">{won.length.toLocaleString('id-ID')}</div>
-        <div className="foot">{formatRupiah(wonValue)}</div>
+        <div className="foot">{rp(wonValue)}</div>
       </div>
       <div className="kpi lost">
         <div className="label">{tr("Lost")}</div>
         <div className="value">{lost.length.toLocaleString('id-ID')}</div>
-        <div className="foot">{formatRupiah(lost.reduce((s, r) => s + num(r.value), 0))}</div>
+        <div className="foot">{rp(lostValue)}</div>
       </div>
       <div className="kpi rate">
         <div className="label">{tr("Win Rate")}</div>
@@ -57,12 +63,12 @@ export function KpiGrid({ list }: { list: Prospect[] }) {
       </div>
       <div className="kpi omzet">
         <div className="label">{tr("Omzet (Terfaktur)")}</div>
-        <div className="value">{formatRupiah(omzetList.reduce((s, r) => s + num(r.value), 0))}</div>
+        <div className="value">{rp(omzetValue)}</div>
         <div className="foot">{omzetList.length.toLocaleString('id-ID')} {tr("DO sudah terfaktur")}</div>
       </div>
       <div className="kpi git">
         <div className="label">{tr("GIT (Belum Terfaktur)")}</div>
-        <div className="value">{formatRupiah(gitList.reduce((s, r) => s + num(r.value), 0))}</div>
+        <div className="value">{rp(gitValue)}</div>
         <div className="foot">{gitList.length.toLocaleString('id-ID')} {tr("DO barang jalan")}</div>
       </div>
       <div className="kpi">

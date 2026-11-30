@@ -9,6 +9,7 @@ import { useUiStore } from '@/store/useUiStore';
 import { useT } from '@/store/useLangStore';
 import type { Prospect } from '@/lib/types';
 import { LangSwitch } from '../LangSwitch';
+import { WorkspaceSwitch } from '../WorkspaceSwitch';
 import { RunningText } from '../RunningText';
 import { KpiGrid } from '../KpiGrid';
 import { FunnelPanel } from '../FunnelPanel';
@@ -158,7 +159,10 @@ export function DeskShell({ filtered }: { filtered: Prospect[] }) {
 
       <div className="dk-main">
         <header className="dk-head">
-          <h1>{page === 'beranda' ? tr('Beranda') : tr('Pipeline')}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <h1>{page === 'beranda' ? tr('Beranda') : tr('Pipeline')}</h1>
+            <WorkspaceSwitch current="crm" variant="light" />
+          </div>
           <div className="dk-head-a">
             {canAkt && <button type="button" className="btn btn-activity" onClick={() => run('aktivitas')}><IconCalendar />{tr('Aktivitas Harian')}</button>}
             {canE && canQuote && <button type="button" className="btn btn-quote" onClick={() => run('penawaran')}><IconDoc />{tr('Buat Penawaran')}</button>}

@@ -3,7 +3,8 @@ import { prisma } from './prisma';
 import { getProspectMaterials, normalizeLine } from './format';
 import { materialToRow, rowUraian, type SpecExtra, type SpecRow } from './material-spec';
 import { getOpsRules } from './ops-escalation';
-import { hasHpp, hppIdr, type RfqHppFields } from './rfq-price';
+import { hasHpp, hppIdr } from './rfq-price';
+import { bestRfqMatch, rfqPriceCands } from './rfq-match';
 import { matchStock, saranHarga, stockGradeKey, unitShort, type StockRow } from './stock';
 import type { Material, Prospect, RfqItem } from './types';
 
@@ -64,49 +65,14 @@ export function priceKey(items: QuoteLineIn[]): string {
   return createHash('sha1').update(sig).digest('hex').slice(0, 20);
 }
 
-/** Item RFQ paling cocok: Line & grade wajib sama; kata material / tebal menambah skor. */
-function bestMatch(it: QuoteLineIn, cands: { item: RfqItem & RfqHppFields; rfqNo: string }[]) {
-  const line = normalizeLine(it.line);
-  const grade = low(it.grade);
-  const text = low(it.uraian);
-  type Cand = { item: RfqItem & RfqHppFields; rfqNo: string };
-  let best: Cand | null = null;
-  let bestScore = 0;
-  cands.forEach((c: Cand) => {
-    const cl = normalizeLine(c.item.line);
-    if (line && cl && !cl.split(/\s*,\s*/).some((x) => line.split(/\s*,\s*/).includes(x))) return;
-    const cg = low(c.item.grade);
-    if (grade && cg && grade !== cg && !text.includes(cg)) return;
-    let score = 1;
-    if (grade && cg && grade === cg) score += 2;
-    else if (cg && text.includes(cg)) score += 1;
-    const mat = low(c.item.material);
-    if (mat && text.includes(mat)) score += 1;
-    const th = String(c.item.thick ?? '').trim();
-    if (th && new RegExp(`(^|[^0-9.])${th.replace('.', '\\.')}([^0-9.]|$)`).test(text)) score += 1;
-    if (score > bestScore) {
-      best = c;
-      bestScore = score;
-    }
-  });
-  return bestScore >= 2 ? (best as Cand | null) : null;
-}
-
 export async function checkQuoteMargins(prospectId: string, items: QuoteLineIn[], maxDisc: number): Promise<MarginLine[]> {
   const rfqs = await prisma.rfq.findMany({ where: { prospectId, cancelledAt: null }, orderBy: { createdAt: 'desc' } });
-  const cands: { item: RfqItem & RfqHppFields; rfqNo: string }[] = [];
-  rfqs.forEach((r) => {
-    const list = (Array.isArray(r.items) ? r.items : []) as unknown as (RfqItem & RfqHppFields)[];
-    list.forEach((item) => {
-      const idr = !item.currency || String(item.currency).toUpperCase() === 'IDR';
-      if (!item.noQuote && idr && n(item.hargaPurchasing) > 0) cands.push({ item, rfqNo: r.noRfq || 'RFQ' });
-    });
-  });
+  const cands = rfqPriceCands(rfqs);
   const viaStock = await stockRefs(prospectId, items);
   const price = (it: QuoteLineIn, uom: string): number | null =>
     isKg(uom) ? (n(it.hargaKg) > 0 ? n(it.hargaKg) : n(it.beratPc) > 0 && n(it.harga) > 0 ? n(it.harga) / n(it.beratPc) : null) : n(it.harga) > 0 ? n(it.harga) : null;
   return items.map((it, idx) => {
-    const m = cands.length ? bestMatch(it, cands) : null;
+    const m = cands.length ? bestRfqMatch(it, cands) : null;
     let uom: string;
     let ref: number;
     let hpp: number;

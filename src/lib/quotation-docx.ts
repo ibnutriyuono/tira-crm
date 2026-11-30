@@ -7,10 +7,8 @@ import { quoteColumns, quoteLabels, quoteTerms, quoteTexts, quoteTotals, terbila
 
 const INK = '1A222B';
 const STEEL = '456484';
-const AMBER = 'C47F2C';
 const SOFT = '5B6573';
 const GRID = 'C9D3DD';
-const ZEBRA = 'F3F5F7';
 
 /** A4, margin 2 cm kiri/kanan. */
 const PAGE_W = 11906;
@@ -25,7 +23,7 @@ export interface LogoImage {
 
 export async function buildQuoteDocx(d: QuoteData, o: QuoteOpts, logo: LogoImage | null, signature: LogoImage | null = null): Promise<Blob> {
   const D = await import('docx');
-  const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } = D;
+  const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } = D;
 
   const tx = quoteTexts(d);
   const L = quoteLabels(d.lang, d.jenis);
@@ -39,6 +37,7 @@ export async function buildQuoteDocx(d: QuoteData, o: QuoteOpts, logo: LogoImage
   /** Tabel tata letak (tanpa garis) rata kiri dengan paragraf biasa. */
   const flush = { top: 0, bottom: 0, left: 0, right: 0 };
   const thin = { style: BorderStyle.SINGLE, size: 4, color: GRID };
+  const thick = { style: BorderStyle.SINGLE, size: 10, color: INK };
   const align = (a: 'left' | 'center' | 'right') => (a === 'center' ? AlignmentType.CENTER : a === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT);
 
   const run = (text: string, opt: { bold?: boolean; italics?: boolean; size?: number; color?: string; underline?: boolean; allCaps?: boolean } = {}) =>
@@ -92,7 +91,7 @@ export async function buildQuoteDocx(d: QuoteData, o: QuoteOpts, logo: LogoImage
         borders: noBorders,
         rows: [new TableRow({ children: [logoCell, textCell] })],
       }),
-      new Paragraph({ spacing: { after: 0 }, border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: AMBER, space: 4 } }, children: [] }),
+      new Paragraph({ spacing: { after: 0 }, border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: INK, space: 4 } }, children: [] }),
     );
   }
   const firstHeader = new Header({ children: kop.length ? kop : [new Paragraph({ children: [] })] });
@@ -100,7 +99,7 @@ export async function buildQuoteDocx(d: QuoteData, o: QuoteOpts, logo: LogoImage
     children: [
       new Paragraph({
         tabStops: [{ type: TabStopType.RIGHT, position: CONTENT_W }],
-        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: AMBER, space: 4 } },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: INK, space: 4 } },
         children: [run(tx.company, { bold: true, size: 18, color: INK }), run(`  ·  ${tx.division}`, { size: 16, color: STEEL }), new TextRun({ text: `\t${L.headerDoc} ${d.nomor}`, size: 16, color: SOFT })],
       }),
     ],
@@ -141,29 +140,30 @@ export async function buildQuoteDocx(d: QuoteData, o: QuoteOpts, logo: LogoImage
   // ---------------------------------------------------------------- tabel material
   const wsum = cols.reduce((s, c) => s + c.w, 0);
   const widths = cols.map((c) => tw((c.w / wsum) * 100));
-  const cell = (text: string, i: number, opt: { head?: boolean; zebra?: boolean; bold?: boolean; span?: number; a?: 'left' | 'center' | 'right'; fill?: string } = {}) =>
+  const cell = (text: string, i: number, opt: { head?: boolean; bold?: boolean; span?: number; a?: 'left' | 'center' | 'right' } = {}) =>
     new TableCell({
       columnSpan: opt.span,
       width: { size: opt.span ? widths.slice(i, i + opt.span).reduce((s, w) => s + w, 0) : widths[i], type: WidthType.DXA },
       verticalAlign: VerticalAlign.CENTER,
       margins: { top: 60, bottom: 60, left: 70, right: 70 },
-      shading: opt.head ? { type: ShadingType.CLEAR, fill: INK, color: 'auto' } : opt.fill ? { type: ShadingType.CLEAR, fill: opt.fill, color: 'auto' } : opt.zebra ? { type: ShadingType.CLEAR, fill: ZEBRA, color: 'auto' } : undefined,
+      // Hemat tinta: tanpa arsiran; kepala tabel & baris TOTAL ditandai garis hitam tebal.
+      borders: opt.head ? { top: thick, bottom: thick, left: thin, right: thin } : opt.bold ? { top: thick, bottom: thin, left: thin, right: thin } : undefined,
       children: [
         new Paragraph({
           alignment: align(opt.head ? 'center' : opt.a || 'left'),
           spacing: { after: 0 },
-          children: [run(text, { bold: opt.head || opt.bold, color: opt.head ? 'FFFFFF' : INK, size: opt.head ? 18 : 20 })],
+          children: [run(text, { bold: opt.head || opt.bold, color: INK, size: opt.head ? 18 : 20 })],
         }),
       ],
     });
   const rows = [
     new TableRow({ tableHeader: true, children: cols.map((c, i) => cell(c.label, i, { head: true })) }),
-    ...items.map((it, r) => new TableRow({ cantSplit: true, children: cols.map((c, i) => cell(c.cell(it, r), i, { a: c.align, zebra: r % 2 === 1 })) })),
+    ...items.map((it, r) => new TableRow({ cantSplit: true, children: cols.map((c, i) => cell(c.cell(it, r), i, { a: c.align })) })),
     ...tot.rows.map(
       (t) =>
         new TableRow({
           cantSplit: true,
-          children: [cell(t.label, 0, { span: cols.length - 1, a: 'right', bold: t.bold, fill: t.bold ? 'FBF1E4' : undefined }), cell(t.value, cols.length - 1, { a: 'right', bold: t.bold, fill: t.bold ? 'FBF1E4' : undefined })],
+          children: [cell(t.label, 0, { span: cols.length - 1, a: 'right', bold: t.bold }), cell(t.value, cols.length - 1, { a: 'right', bold: t.bold })],
         }),
     ),
   ];

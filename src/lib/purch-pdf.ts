@@ -1,5 +1,5 @@
 /**
- * PDF modul Purchasing (dibuat di browser dengan jsPDF, A4 landscape):
+ * PDF modul Purchasing (dibuat di browser dengan jsPDF, A4 portrait):
  *  - rfqPdf: satu dokumen RFQ — identitas, alur & waktu respons (siapa yang
  *    membuka / menjawab), ringkasan, rincian material + jawaban Purchasing,
  *    catatan, dan permintaan harga ke vendor (hanya role yang boleh melihat
@@ -11,6 +11,7 @@
  *    kolom tanda tangan.
  *  - fupbRekapPdf: laporan rekap FUP B sesuai filter — kebutuhan vs stok,
  *    per cabang, per grade dan daftar usulan.
+ * Semua dokumen A4 portrait, gaya hemat tinta (kepala putih, tulisan hitam).
  * Cetak = PDF yang sama dibuka di iframe lalu print, jadi hasil cetak dan
  * unduhan selalu identik.
  */
@@ -23,19 +24,17 @@ import type { PrDoc } from './purchase-attachment';
 import { FUPB_STATUS, itemBerat, itemTotal, type FupbRekapCabang, type FupbRekapGrade, type FupbRow } from './fupb';
 
 type RGB = [number, number, number];
-const NAVY: RGB = [27, 36, 48];
 const AMBER: RGB = [196, 127, 44];
 const STEEL: RGB = [69, 100, 132];
 const MUTED: RGB = [91, 101, 115];
 const LINE: RGB = [223, 229, 235];
-const SOFT: RGB = [244, 246, 248];
+const INK: RGB = [17, 17, 17];
+const BORDER: RGB = [190, 190, 190];
 const TEXT: RGB = [26, 34, 43];
 const GREEN: RGB = [29, 110, 66];
 const RUST: RGB = [160, 64, 40];
 const STAGE_RGB: Record<string, RGB> = { slate: [100, 116, 139], steel: STEEL, amber: AMBER, green: GREEN, rust: RUST };
 
-const W = 297;
-const H = 210;
 const M = 12;
 
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -79,6 +78,10 @@ export function itemSize(it: Partial<RfqItem>): string {
 const cleanText = (s: unknown) =>
   String(s ?? '')
     .replace(/[–—]/g, '-')
+    .replace(/→/g, '->')
+    .replace(/←/g, '<-')
+    .replace(/≥/g, '>=')
+    .replace(/≤/g, '<=')
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/ /g, ' ')
@@ -90,8 +93,15 @@ const cleanText = (s: unknown) =>
 class Pdf {
   doc: JsPDF;
   y = 0;
+  /** Unit di kepala halaman (default Purchasing). */
+  unit = 'PURCHASING';
+  /** Ukuran halaman (mm) — landscape 297×210 atau portrait 210×297. */
+  pw: number;
+  ph: number;
   constructor(doc: JsPDF, private title: string, private subtitle: string, private right: string) {
     this.doc = doc;
+    this.pw = doc.internal.pageSize.getWidth();
+    this.ph = doc.internal.pageSize.getHeight();
   }
   color(c: RGB) {
     this.doc.setTextColor(c[0], c[1], c[2]);
@@ -112,35 +122,34 @@ class Pdf {
   split(t: string, w: number): string[] {
     return this.doc.splitTextToSize(cleanText(t) || '-', w) as string[];
   }
-  /** Kepala halaman: pita navy + garis amber. */
+  /** Kepala halaman hemat tinta: latar putih, tulisan hitam, satu garis hitam di bawah. */
   header() {
-    this.fill(NAVY);
-    this.doc.rect(0, 0, W, 21, 'F');
-    this.fill(AMBER);
-    this.doc.rect(0, 21, W, 1.2, 'F');
-    this.font(13, 'bold', [255, 255, 255]);
-    this.text('PT. TIRA AUSTENITE, Tbk', M, 9.5);
-    this.font(7.5, 'bold', [232, 178, 104]);
-    this.text('STEEL DIVISION  ·  PURCHASING', M, 15);
-    this.font(14, 'bold', [255, 255, 255]);
-    this.text(this.title, W - M, 9.5, { align: 'right' });
-    this.font(8.5, 'normal', [205, 213, 223]);
-    this.text(this.subtitle, W - M, 15, { align: 'right' });
-    this.y = 29;
+    this.font(13, 'bold', INK);
+    this.text('PT. TIRA AUSTENITE, Tbk', M, 10.5);
+    this.font(7.5, 'bold', MUTED);
+    this.text(`STEEL DIVISION  ·  ${this.unit}`, M, 16);
+    this.font(14, 'bold', INK);
+    this.text(this.title, this.pw - M, 10.5, { align: 'right' });
+    this.font(8.5, 'normal', MUTED);
+    this.text(this.subtitle, this.pw - M, 16, { align: 'right' });
+    this.draw(INK);
+    this.doc.setLineWidth(0.6);
+    this.doc.line(M, 19.5, this.pw - M, 19.5);
+    this.y = 27;
   }
   newPage() {
     this.doc.addPage();
     this.header();
   }
   ensure(h: number) {
-    if (this.y + h > H - 14) this.newPage();
+    if (this.y + h > this.ph - 14) this.newPage();
   }
   section(t: string, note?: string) {
     this.y += 3.5;
     this.ensure(14);
-    this.fill(AMBER);
-    this.doc.rect(M, this.y - 3.6, 1.4, 4.6, 'F');
-    this.font(10.5, 'bold', NAVY);
+    this.fill(INK);
+    this.doc.rect(M, this.y - 3.6, 0.9, 4.6, 'F');
+    this.font(10.5, 'bold', INK);
     this.text(t, M + 3.5, this.y);
     if (note) {
       const tw = this.doc.getTextWidth(cleanText(t));
@@ -149,28 +158,31 @@ class Pdf {
     }
     this.y += 4.5;
   }
-  chip(t: string, x: number, y: number, c: RGB, align: 'left' | 'right' = 'left'): number {
-    this.font(8, 'bold', [255, 255, 255]);
+  /** Label status: bingkai garis (tanpa blok warna) supaya hemat tinta. */
+  chip(t: string, x: number, y: number, _c: RGB, align: 'left' | 'right' = 'left'): number {
+    this.font(8, 'bold', INK);
     const w = this.doc.getTextWidth(cleanText(t)) + 6;
     const x0 = align === 'right' ? x - w : x;
-    this.fill(c);
-    this.doc.roundedRect(x0, y - 4, w, 5.6, 2.6, 2.6, 'F');
+    this.draw(INK);
+    this.doc.setLineWidth(0.4);
+    this.doc.roundedRect(x0, y - 4, w, 5.6, 2.6, 2.6, 'S');
     this.text(t, x0 + 3, y);
     return w;
   }
   /** Kotak label/nilai, `cols` kolom per baris. */
-  infoGrid(cells: [string, string][], cols: number) {
-    const cw = (W - 2 * M) / cols;
+  infoGrid(cells: [string, string][], colsWanted: number) {
+    // Portrait: paling banyak 3 kotak per baris supaya isi tidak berdesakan.
+    const cols = this.pw < this.ph ? Math.min(colsWanted, 3) : colsWanted;
+    const cw = (this.pw - 2 * M) / cols;
     const rows: [string, string][][] = [];
     for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols));
     rows.forEach((row) => {
       const lines = row.map(([, v]) => this.split(v, cw - 6).slice(0, 3));
       const h = 6.5 + Math.max(...lines.map((l) => l.length)) * 4.1;
       this.ensure(h + 1);
-      this.fill(SOFT);
-      this.draw(LINE);
+      this.draw(BORDER);
       this.doc.setLineWidth(0.2);
-      this.doc.rect(M, this.y, W - 2 * M, h, 'FD');
+      this.doc.rect(M, this.y, this.pw - 2 * M, h, 'S');
       row.forEach(([label], i) => {
         const x = M + i * cw + 3;
         if (i) this.doc.line(M + i * cw, this.y + 1.5, M + i * cw, this.y + h - 1.5);
@@ -184,42 +196,85 @@ class Pdf {
     this.y += 2;
   }
   /** Ubin angka ringkas. */
-  tiles(list: { label: string; value: string; foot?: string; c?: RGB }[]) {
-    const gap = 3;
-    const tw = (W - 2 * M - gap * (list.length - 1)) / list.length;
-    const h = 17;
-    this.ensure(h + 2);
-    list.forEach((t, i) => {
-      const x = M + i * (tw + gap);
-      this.fill([255, 255, 255]);
-      this.draw(LINE);
-      this.doc.setLineWidth(0.25);
-      this.doc.roundedRect(x, this.y, tw, h, 1.5, 1.5, 'FD');
-      this.fill(t.c || STEEL);
-      this.doc.rect(x, this.y + 1.5, 1.1, h - 3, 'F');
-      this.font(6.5, 'bold', MUTED);
-      this.text(t.label.toUpperCase(), x + 4, this.y + 4.6);
-      this.font(13, 'bold', t.c || NAVY);
-      this.text(t.value, x + 4, this.y + 11.2);
-      if (t.foot) {
-        this.font(6.8, 'normal', MUTED);
-        this.text(this.split(t.foot, tw - 6)[0], x + 4, this.y + 15);
-      }
-    });
-    this.y += h + 5;
+  tiles(all: { label: string; value: string; foot?: string; c?: RGB }[]) {
+    // Portrait: paling banyak 4 ubin per baris; sisanya turun ke baris berikutnya.
+    const per = this.pw < this.ph ? 4 : all.length;
+    for (let k = 0; k < all.length; k += per) {
+      const list = all.slice(k, k + per);
+      const gap = 3;
+      const tw = (this.pw - 2 * M - gap * (per - 1)) / per;
+      const h = 17;
+      this.ensure(h + 2);
+      list.forEach((t, i) => {
+        const x = M + i * (tw + gap);
+        this.draw(BORDER);
+        this.doc.setLineWidth(0.25);
+        this.doc.roundedRect(x, this.y, tw, h, 1.5, 1.5, 'S');
+        this.fill(INK);
+        this.doc.rect(x, this.y + 1.5, 0.7, h - 3, 'F');
+        this.font(6.5, 'bold', MUTED);
+        this.text(this.split(t.label.toUpperCase(), tw - 6)[0], x + 4, this.y + 4.6);
+        // Angka besar diperkecil bila tidak muat di lebar ubin.
+        let fs = 13;
+        this.font(fs, 'bold', INK);
+        while (fs > 8 && this.doc.getTextWidth(cleanText(t.value)) > tw - 6) this.font((fs -= 0.5), 'bold', INK);
+        this.text(t.value, x + 4, this.y + 11.2);
+        if (t.foot) {
+          this.font(6.8, 'normal', MUTED);
+          this.text(this.split(t.foot, tw - 6)[0], x + 4, this.y + 15);
+        }
+      });
+      this.y += h + (k + per < all.length ? 3 : 5);
+    }
   }
-  /** Tabel dengan pembungkus teks, zebra, dan kepala tabel berulang tiap halaman. */
+  /** Tabel dengan pembungkus teks (tanpa zebra, hemat tinta), dan kepala tabel berulang tiap halaman. */
   table(cols: { h: string; w: number; align?: 'left' | 'right' | 'center' }[], rows: { cells: string[]; color?: (RGB | null)[]; bold?: boolean[]; fill?: RGB }[], fs = 7.6) {
     const total = cols.reduce((s, c) => s + c.w, 0);
-    const scale = (W - 2 * M) / total;
-    const ws = cols.map((c) => c.w * scale);
+    const avail = this.pw - 2 * M;
+    const ws = cols.map((c) => (c.w * avail) / total);
+    // Portrait + tabel lebar: huruf sedikit diperkecil, teks panjang tetap dibungkus.
+    if (this.pw < this.ph && cols.length >= 8) fs = Math.max(6.4, fs - 0.8);
+    // Lebar minimum per kolom: kata terpanjang di judul dan isi pendek (angka,
+    // tanggal, kode) tidak boleh terpotong per huruf. Kekurangannya diambil
+    // dari kolom yang paling lebar (biasanya material / keterangan).
+    {
+      const tw = (t: string, size: number, bold: boolean) => {
+        this.font(size, bold ? 'bold' : 'normal');
+        return this.doc.getTextWidth(cleanText(t));
+      };
+      const mins = cols.map((c, i) => {
+        const head = Math.max(...cleanText(c.h).split(/\s+/).map((w) => tw(w, fs - 0.6, true)));
+        const short = rows.map((r) => r.cells[i] || '').filter((v) => v.length <= 14 && !v.includes('\n'));
+        const body = short.length ? Math.max(...short.map((v) => tw(v, fs, !!rows.find((r) => r.cells[i] === v)?.bold?.[i]))) : 0;
+        return Math.min(Math.max(head, body) + 3.2, avail * 0.3);
+      });
+      let need = 0;
+      ws.forEach((w, i) => {
+        if (w < mins[i]) {
+          need += mins[i] - w;
+          ws[i] = mins[i];
+        }
+      });
+      if (need > 0) {
+        const donors = ws.map((w, i) => ({ i, spare: Math.max(0, w - mins[i]) })).filter((d) => d.spare > 0);
+        const spare = donors.reduce((t, d) => t + d.spare, 0);
+        const take = Math.min(need, spare);
+        donors.forEach((d) => (ws[d.i] -= (take * d.spare) / spare));
+        const sum = ws.reduce((a, b) => a + b, 0);
+        if (sum > avail) ws.forEach((_, i) => (ws[i] *= avail / sum));
+      }
+    }
     const lh = fs * 0.43;
     const head = () => {
+      this.font(fs - 0.6, 'bold', INK);
       const hl = cols.map((c, i) => this.split(c.h, ws[i] - 3));
       const hh = Math.max(...hl.map((l) => l.length)) * lh + 3;
-      this.fill(NAVY);
-      this.doc.rect(M, this.y, W - 2 * M, hh, 'F');
-      this.font(fs - 0.6, 'bold', [255, 255, 255]);
+      // Kepala tabel hemat tinta: tanpa blok warna, garis hitam atas & bawah.
+      this.draw(INK);
+      this.doc.setLineWidth(0.4);
+      this.doc.line(M, this.y, this.pw - M, this.y);
+      this.doc.line(M, this.y + hh, this.pw - M, this.y + hh);
+      this.font(fs - 0.6, 'bold', INK);
       let x = M;
       cols.forEach((c, i) => {
         const tx = c.align === 'right' ? x + ws[i] - 1.5 : c.align === 'center' ? x + ws[i] / 2 : x + 1.5;
@@ -230,17 +285,19 @@ class Pdf {
     };
     this.ensure(24);
     head();
-    rows.forEach((r, ri) => {
+    rows.forEach((r) => {
       this.font(fs);
       const cl = r.cells.map((c, i) => this.split(c, ws[i] - 3));
       const h = Math.max(...cl.map((l) => l.length)) * lh + 2.6;
-      if (this.y + h > H - 14) {
+      if (this.y + h > this.ph - 14) {
         this.newPage();
         head();
       }
-      if (r.fill || ri % 2) {
-        this.fill(r.fill || SOFT);
-        this.doc.rect(M, this.y, W - 2 * M, h, 'F');
+      if (r.fill) {
+        // Baris penanda (mis. TOTAL): garis hitam di atasnya, bukan blok warna.
+        this.draw(INK);
+        this.doc.setLineWidth(0.4);
+        this.doc.line(M, this.y, this.pw - M, this.y);
       }
       let x = M;
       cols.forEach((c, i) => {
@@ -252,22 +309,21 @@ class Pdf {
       this.y += h;
       this.draw(LINE);
       this.doc.setLineWidth(0.15);
-      this.doc.line(M, this.y, W - M, this.y);
+      this.doc.line(M, this.y, this.pw - M, this.y);
     });
     this.y += 5;
   }
   /** Kotak teks bebas (catatan). */
   note(label: string, body: string, c: RGB = STEEL) {
-    const lines = this.split(body, W - 2 * M - 8);
+    const lines = this.split(body, this.pw - 2 * M - 8);
     const h = 7 + lines.length * 3.9;
     this.ensure(Math.min(h, 60) + 2);
-    this.fill([255, 255, 255]);
-    this.draw(LINE);
+    this.draw(BORDER);
     this.doc.setLineWidth(0.25);
-    this.doc.rect(M, this.y, W - 2 * M, h, 'FD');
-    this.fill(c);
-    this.doc.rect(M, this.y, 1.1, h, 'F');
-    this.font(6.8, 'bold', c);
+    this.doc.rect(M, this.y, this.pw - 2 * M, h, 'S');
+    this.fill(INK);
+    this.doc.rect(M, this.y, 0.9, h, 'F');
+    this.font(6.8, 'bold', c === STEEL ? MUTED : c);
     this.text(label.toUpperCase(), M + 4, this.y + 4.2);
     this.font(8.4, 'normal', TEXT);
     this.text(lines, M + 4, this.y + 8.4);
@@ -281,17 +337,17 @@ class Pdf {
       this.doc.setPage(i);
       this.draw(LINE);
       this.doc.setLineWidth(0.3);
-      this.doc.line(M, H - 9, W - M, H - 9);
+      this.doc.line(M, this.ph - 9, this.pw - M, this.ph - 9);
       this.font(6.8, 'normal', MUTED);
-      this.text(`Dicetak oleh ${printedBy} · ${now} WIB · ${extra}`, M, H - 5.2);
-      this.text(`Halaman ${i} / ${n}`, W - M, H - 5.2, { align: 'right' });
+      this.text(`Dicetak oleh ${printedBy} · ${now} WIB · ${extra}`, M, this.ph - 5.2);
+      this.text(`Halaman ${i} / ${n}`, this.pw - M, this.ph - 5.2, { align: 'right' });
     }
   }
 }
 
-async function newDoc(): Promise<JsPDF> {
+async function newDoc(orientation: 'landscape' | 'portrait' = 'portrait'): Promise<JsPDF> {
   const { jsPDF } = await import('jspdf');
-  return new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+  return new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -305,9 +361,11 @@ export interface RfqPdfInput {
   showVendor: boolean;
   /** FUP A memakai bentuk data yang sama (noRfq/tglRfq/jawabanRfqAt diisi dari kolom FUP A). */
   jenis?: 'RFQ' | 'FUPA';
+  /** FUP A: RFQ rujukan (nomor, tanggal, status, penjawab) — harga & HPP item diambil dari sini. */
+  refRfqs?: { no: string; tgl: string | null; status: string; answeredBy: string; answeredAt: string | null; priced: number; total: number }[];
 }
 
-export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, showVendor, jenis = 'RFQ' }: RfqPdfInput): Promise<JsPDF> {
+export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, showVendor, jenis = 'RFQ', refRfqs = [] }: RfqPdfInput): Promise<JsPDF> {
   const doc = await newDoc();
   const J = jenis === 'FUPA' ? 'FUP A' : 'RFQ';
   const no = rfq.noRfq || '(tanpa nomor)';
@@ -318,11 +376,12 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
   const stage = workflowStage(jenis === 'FUPA' ? { ...rfqAsWorkflowDoc(rfq), jenis: 'FUPA', jawabanFupaDikirim: rfq.jawabanRfqDikirim } : rfqAsWorkflowDoc(rfq)) as WorkflowStage;
   const meta = WORKFLOW_META[stage];
   const items = (rfq.items || []) as (RfqItem & Record<string, unknown>)[];
+  const isFupa = jenis === 'FUPA';
 
   // Judul + status
-  p.font(15, 'bold', NAVY);
+  p.font(15, 'bold', INK);
   p.text(jenis === 'FUPA' ? 'FUP A' : 'Permintaan Harga (RFQ)', M, p.y + 2);
-  p.chip(meta.label.replace(/^\d+\.\s*/, '').toUpperCase(), W - M, p.y + 2, STAGE_RGB[meta.color] || STEEL, 'right');
+  p.chip(meta.label.replace(/^\d+\.\s*/, '').toUpperCase(), p.pw - M, p.y + 2, STAGE_RGB[meta.color] || STEEL, 'right');
   p.y += 8;
 
   if (rfq.cancelledAt) p.note(`Dibatalkan ${fDateTime(rfq.cancelledAt)}${rfq.cancelledBy ? ` oleh ${rfq.cancelledBy}` : ''}`, rfq.cancelReason || '-', RUST);
@@ -337,7 +396,9 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
       ['Customer', rfq.customer || '-'],
       ['Status dokumen', `${rfq.status}${rfq.jawabanRfqDikirim ? ' · jawaban terkirim ke Sales' : ''}`],
       ['Sumber barang', lokal.length ? lokal.join(', ') : '-'],
-      ['Terhubung ke prospek', rfq.prospectId ? 'Ya (pipeline)' : 'Belum'],
+      isFupa
+        ? ['No. RFQ rujukan', refRfqs.length ? refRfqs.map((r) => r.no).join(', ') : (rfq as Rfq & { sourceNoRfq?: string | null }).sourceNoRfq || '- (tanpa RFQ)']
+        : ['Terhubung ke prospek', rfq.prospectId ? 'Ya (pipeline)' : 'Belum'],
     ],
     4,
   );
@@ -354,7 +415,7 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
   ];
   p.ensure(30);
   const x0 = M + 18;
-  const x1 = W - M - 18;
+  const x1 = p.pw - M - 18;
   const step = (x1 - x0) / (steps.length - 1);
   const cy = p.y + 5;
   p.draw(LINE);
@@ -364,12 +425,12 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
     const x = x0 + i * step;
     const done = !!s.at;
     if (done && i > 0 && steps[i - 1].at) {
-      p.draw(GREEN);
+      p.draw(INK);
       doc.setLineWidth(0.8);
       doc.line(x - step, cy, x, cy);
     }
-    p.fill(done ? GREEN : [255, 255, 255]);
-    p.draw(done ? GREEN : [170, 180, 192]);
+    p.fill(done ? INK : [255, 255, 255]);
+    p.draw(done ? INK : [170, 180, 192]);
     doc.setLineWidth(0.5);
     doc.circle(x, cy, 2.4, 'FD');
     p.font(8, 'bold', done ? TEXT : MUTED);
@@ -411,20 +472,21 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
   ]);
 
   // Rincian material
-  p.section('Rincian material & jawaban Purchasing', showHpp ? 'termasuk HPP, margin & vendor (internal Purchasing)' : '');
+  p.section(isFupa ? 'Rincian material, harga & HPP dari RFQ rujukan' : 'Rincian material & jawaban Purchasing', showHpp ? 'termasuk HPP, margin & vendor (internal Purchasing)' : '');
   const cols: { h: string; w: number; align?: 'left' | 'right' | 'center' }[] = [
-    { h: 'No', w: 7, align: 'center' },
+    { h: 'No', w: isFupa ? 8 : 7, align: 'center' },
     { h: 'Line', w: 9, align: 'center' },
-    { h: 'Material', w: 44 },
+    { h: 'Material', w: isFupa ? 40 : 44 },
     { h: 'Ukuran (mm)', w: 25 },
     { h: 'Pcs', w: 9, align: 'right' },
     { h: 'Berat (kg)', w: 15, align: 'right' },
     { h: 'Lokal / Import', w: 16 },
     { h: 'Dibutuhkan', w: 20 },
-    { h: 'Harga jawaban', w: 25, align: 'right' },
+    { h: isFupa ? 'Harga jual (RFQ)' : 'Harga jawaban', w: 25, align: 'right' },
+    ...(isFupa ? [{ h: 'No. RFQ', w: 22 }] : []),
     { h: 'COO', w: 18 },
     { h: 'Delivery', w: 18 },
-    { h: 'Keterangan', w: 28 },
+    { h: 'Keterangan', w: isFupa ? 20 : 28 },
   ];
   if (showHpp) cols.push({ h: 'HPP (IDR)', w: 18, align: 'right' }, { h: 'Margin', w: 14, align: 'right' }, { h: 'Vendor', w: 24 });
   p.table(
@@ -443,6 +505,7 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
         it.lokal || '-',
         it.estimasi ? fDate(it.estimasi) : '-',
         price,
+        ...(isFupa ? [String(it._rfqNo || '-')] : []),
         it.coo || '-',
         it.deliveryTime || '-',
         it.note || '-',
@@ -458,6 +521,31 @@ export async function rfqPdf({ rfq, vendorRequests = [], printedBy, showHpp, sho
       return { cells, color, bold, fill: nqi ? [252, 238, 234] : undefined };
     }),
   );
+  if (isFupa) {
+    const hppKg = items.reduce((t, it) => t + (hasHpp(it) && String(it.uom || 'KG').toUpperCase() === 'KG' ? hppIdr(it) * num(it.berat) : 0), 0);
+    if (showHpp && hppKg) {
+      p.font(7.4, 'bold', TEXT);
+      p.ensure(5);
+      p.text(`Estimasi HPP total (item ber-HPP per kg): ${idr(hppKg)}`, M, p.y + 1);
+      p.y += 5;
+    }
+    if (refRfqs.length) {
+      p.section('RFQ rujukan', `${refRfqs.length} dokumen`);
+      p.table(
+        [
+          { h: 'No. RFQ', w: 34 },
+          { h: 'Tanggal', w: 22 },
+          { h: 'Status', w: 24 },
+          { h: 'Item terjawab', w: 22, align: 'center' },
+          { h: 'Dijawab oleh', w: 40 },
+          { h: 'Dijawab pada', w: 30 },
+        ],
+        refRfqs.map((r) => ({ cells: [r.no, fDate(r.tgl), r.status, `${r.priced} / ${r.total}`, r.answeredBy || '-', fDateTime(r.answeredAt)], bold: [true], color: [null, null, null, r.priced < r.total ? AMBER : GREEN] })),
+      );
+    } else {
+      p.note('RFQ rujukan', 'FUP A ini tidak terhubung ke RFQ, sehingga harga jual dan HPP tidak bisa diambil.', AMBER);
+    }
+  }
 
   // Catatan
   if (rfq.catatan) p.note('Catatan dari Sales', rfq.catatan, STEEL);
@@ -521,10 +609,10 @@ export async function worklistPdf({ rows, filterLabel, printedBy }: { rows: Work
   doc.setProperties({ title: 'Laporan Permintaan Masuk', subject: 'Purchasing — RFQ & FUP A', creator: 'CRM TIRA' });
   const p = new Pdf(doc, 'Laporan Permintaan Masuk', filterLabel || 'Semua RFQ & FUP A', '');
   p.header();
-  p.font(15, 'bold', NAVY);
+  p.font(15, 'bold', INK);
   p.text('Permintaan Masuk Purchasing (RFQ & FUP A)', M, p.y + 2);
   p.font(8.5, 'normal', MUTED);
-  p.text(`${rows.length} dokumen · ${filterLabel || 'tanpa filter'}`, W - M, p.y + 2, { align: 'right' });
+  p.text(`${rows.length} dokumen · ${filterLabel || 'tanpa filter'}`, p.pw - M, p.y + 2, { align: 'right' });
   p.y += 9;
 
   const count = (st: WorkflowStage) => rows.filter((r) => r.stage === st).length;
@@ -632,9 +720,9 @@ export async function purchaseRequestPdf(d: PrDoc, printedBy: string): Promise<J
   doc.setProperties({ title: `Lampiran FUP A - ${d.customer}`, subject: 'Lampiran FUP A', creator: 'CRM TIRA' });
   const p = new Pdf(doc, 'Lampiran FUP A', `${d.cabang} · ${d.customer}`, '');
   p.header();
-  p.font(15, 'bold', NAVY);
+  p.font(15, 'bold', INK);
   p.text('Lampiran FUP A', M, p.y + 2);
-  p.chip(d.status.toUpperCase(), W - M, p.y + 2, d.noPo ? GREEN : STEEL, 'right');
+  p.chip(d.status.toUpperCase(), p.pw - M, p.y + 2, d.noPo ? GREEN : STEEL, 'right');
   p.y += 8;
 
   p.infoGrid(
@@ -712,7 +800,11 @@ export async function purchaseRequestPdf(d: PrDoc, printedBy: string): Promise<J
   );
   p.font(7, 'italic', MUTED);
   p.ensure(5);
-  p.text('Stok gudang: item dengan grade & tebal/diameter sama (semua varian -D/-G) dari data stok yang diunggah Admin — cek subsystem sebelum memutuskan beli. Jawaban RFQ dicocokkan dari RFQ yang terhubung ke prospek ini.', M, p.y - 2);
+  {
+    const fn = p.split('Stok gudang: item dengan grade & tebal/diameter sama (semua varian -D/-G) dari data stok yang diunggah Admin — cek subsystem sebelum memutuskan beli. Jawaban RFQ dicocokkan dari RFQ yang terhubung ke prospek ini.', p.pw - 2 * M);
+    p.text(fn, M, p.y - 2);
+    p.y += (fn.length - 1) * 2.8;
+  }
   p.y += 2;
 
   if (d.rfqs.length) {
@@ -741,7 +833,7 @@ export async function purchaseRequestPdf(d: PrDoc, printedBy: string): Promise<J
   // Kolom persetujuan
   p.section('Persetujuan');
   const boxes = ['Diajukan oleh (Purchasing)', 'Diperiksa oleh (GM Operation)', 'Disetujui oleh (VP / Direksi)'];
-  const bw = (W - 2 * M - 8) / boxes.length;
+  const bw = (p.pw - 2 * M - 8) / boxes.length;
   const bh = 30;
   p.ensure(bh + 4);
   boxes.forEach((t, i) => {
@@ -786,9 +878,9 @@ export async function fupbPdf({ f, printedBy, stok, stockAsOf, signers }: FupbPd
   const p = new Pdf(doc, f.noFupb, `${f.cabang} · ${f.customer || 'stok umum'}`, '');
   p.header();
   const st = FUPB_STATUS[f.status];
-  p.font(15, 'bold', NAVY);
+  p.font(15, 'bold', INK);
   p.text('FUP B - Usulan Pembelian', M, p.y + 2);
-  p.chip((st?.label || f.status).toUpperCase(), W - M, p.y + 2, FUPB_TONE[st?.tone || 'slate'] || STEEL, 'right');
+  p.chip((st?.label || f.status).toUpperCase(), p.pw - M, p.y + 2, FUPB_TONE[st?.tone || 'slate'] || STEEL, 'right');
   p.y += 8;
 
   p.infoGrid(
@@ -860,7 +952,7 @@ export async function fupbPdf({ f, printedBy, stok, stockAsOf, signers }: FupbPd
     { label: `Diketahui oleh BM ${f.cabang}`, nama: '' },
     { label: 'Diterima oleh Purchasing / IPC', nama: '' },
   ]).slice(0, 4);
-  const bw = (W - 2 * M - 4 * (boxes.length - 1)) / boxes.length;
+  const bw = (p.pw - 2 * M - 4 * (boxes.length - 1)) / boxes.length;
   const bh = 25;
   p.ensure(bh + 4);
   boxes.forEach((t, i) => {
@@ -935,7 +1027,7 @@ export async function fupbRekapPdf({ filterLabel, printedBy, rows, kebutuhan, ca
   doc.setProperties({ title: 'Rekap FUP B', subject: 'Rekap FUP B - usulan pembelian cabang', creator: 'CRM TIRA' });
   const p = new Pdf(doc, 'Rekap FUP B', filterLabel, '');
   p.header();
-  p.font(15, 'bold', NAVY);
+  p.font(15, 'bold', INK);
   p.text('Rekap FUP B - Usulan Pembelian Cabang', M, p.y + 2);
   p.font(8.5, 'normal', MUTED);
   p.text(`Filter: ${filterLabel}${stockAsOf ? ` · stok gudang per ${fDate(stockAsOf)}` : ''}`, M, p.y + 7.5);
@@ -1061,6 +1153,159 @@ export async function fupbRekapPdf({ filterLabel, printedBy, rows, kebutuhan, ca
 }
 
 // ---------------------------------------------------------------------------
+
+// Formulir persetujuan dari laporan masalah (lib/issue-approval.ts).
+
+export interface ApprovalPdfPerson {
+  id: string;
+  name: string;
+  role: string;
+  cabang?: string | null;
+}
+
+export interface ApprovalPdfInput {
+  issue: {
+    id: string;
+    customer: string;
+    cabang: string | null;
+    se: string | null;
+    kategoriLabel: string;
+    urgensiLabel: string;
+    statusLabel: string;
+    keterangan: string;
+    noDoc?: string | null;
+    sumber?: string | null;
+    pjNames: string[];
+  };
+  approval: {
+    id: string;
+    judul: string;
+    detail: string;
+    mintaNama: string;
+    at: string;
+    status: string;
+    statusLabel: string;
+    selesaiAt?: string | null;
+    penyetujuIds: string[];
+    jawaban: { userId: string; nama: string; keputusan: 'setuju' | 'tolak'; alasan: string; at: string }[];
+  };
+  people: ApprovalPdfPerson[];
+  roleLabel: (role: string) => string;
+  printedBy: string;
+}
+
+/** Nomor referensi formulir: PST/<cabang>/<yyyymmdd>/<6 huruf id>. */
+export function approvalRefNo(a: { id: string; at: string }, cabang: string | null): string {
+  const d = new Date(a.at);
+  const ymd = Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  return `PST/${(cabang || 'XX').toUpperCase()}/${ymd}/${a.id.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase()}`;
+}
+
+export async function approvalPdf({ issue, approval: a, people, roleLabel, printedBy }: ApprovalPdfInput): Promise<JsPDF> {
+  const doc = await newDoc();
+  const ref = approvalRefNo(a, issue.cabang);
+  doc.setProperties({ title: `Formulir Persetujuan ${ref}`, subject: a.judul, creator: 'CRM TIRA' });
+  const p = new Pdf(doc, ref, `${issue.customer}${issue.cabang ? ` · ${issue.cabang}` : ''}`, '');
+  p.unit = issue.sumber === 'purchasing' ? 'PURCHASING' : 'SALES';
+  p.header();
+  const tone: RGB = a.status === 'disetujui' ? GREEN : a.status === 'ditolak' ? RUST : a.status === 'dibatalkan' ? MUTED : AMBER;
+  p.font(15, 'bold', INK);
+  p.text('Formulir Persetujuan', M, p.y + 2);
+  p.chip(a.statusLabel.toUpperCase(), p.pw - M, p.y + 2, tone, 'right');
+  p.y += 8;
+
+  const who = (id: string) => people.find((u) => u.id === id);
+  const label = (id: string) => {
+    const u = who(id);
+    return u ? `${roleLabel(u.role)}${u.cabang ? ` ${u.cabang}` : ''}` : '-';
+  };
+  p.infoGrid(
+    [
+      ['No. referensi', ref],
+      ['Tanggal permintaan', fDateTime(a.at)],
+      ['Diminta oleh', a.mintaNama],
+      ['Status', `${a.statusLabel}${a.selesaiAt ? ` · ${fDateTime(a.selesaiAt)}` : ''}`],
+      ['Customer', issue.customer],
+      ['Cabang · Sales', `${issue.cabang || '-'} · ${issue.se || '-'}`],
+      ['Dokumen', issue.noDoc || '-'],
+      ['Masalah', `${issue.kategoriLabel} · urgensi ${issue.urgensiLabel} · ${issue.statusLabel}`],
+    ],
+    2,
+  );
+
+  p.section('Yang dimintakan persetujuan');
+  p.note('Permintaan', a.detail ? `${a.judul}\n${a.detail}` : a.judul, AMBER);
+  p.section('Latar belakang masalah', issue.pjNames.length ? `PJ: ${issue.pjNames.join(', ')}` : undefined);
+  p.note('Uraian masalah', issue.keterangan || '-', STEEL);
+
+  p.section('Keputusan penyetuju', 'semua penyetuju harus setuju; satu yang tidak setuju membuat permintaan ditolak');
+  p.table(
+    [
+      { h: 'No', w: 7, align: 'center' },
+      { h: 'Penyetuju', w: 34 },
+      { h: 'Jabatan', w: 22 },
+      { h: 'Keputusan', w: 24 },
+      { h: 'Alasan / catatan', w: 66 },
+      { h: 'Waktu', w: 27 },
+    ],
+    a.penyetujuIds.map((id, k) => {
+      const j = a.jawaban.find((x) => x.userId === id);
+      const dec = j ? (j.keputusan === 'setuju' ? 'SETUJU' : 'TIDAK SETUJU') : a.status === 'menunggu' ? 'Belum menjawab' : '-';
+      return {
+        cells: [String(k + 1), j?.nama || who(id)?.name || '-', label(id), dec, j?.alasan || '-', j ? fDateTime(j.at) : '-'],
+        color: [null, null, null, j ? (j.keputusan === 'setuju' ? GREEN : RUST) : MUTED],
+        bold: [false, true, false, true],
+      };
+    }),
+    7.8,
+  );
+
+  const boxes = [{ label: 'Diminta oleh', nama: a.mintaNama, note: fDateTime(a.at), c: STEEL as RGB }].concat(
+    a.penyetujuIds.slice(0, 3).map((id) => {
+      const j = a.jawaban.find((x) => x.userId === id);
+      return {
+        label: `Penyetuju · ${label(id)}`,
+        nama: j?.nama || who(id)?.name || '',
+        note: j ? `${j.keputusan === 'setuju' ? 'SETUJU' : 'TIDAK SETUJU'} · ${fDateTime(j.at)}` : '',
+        c: j ? (j.keputusan === 'setuju' ? GREEN : RUST) : MUTED,
+      };
+    }),
+  );
+  const bw = (p.pw - 2 * M - 4 * (boxes.length - 1)) / boxes.length;
+  const bh = 32;
+  p.ensure(bh + 12);
+  p.section('Tanda tangan');
+  boxes.forEach((t, i) => {
+    const x = M + i * (bw + 4);
+    p.draw(LINE);
+    doc.setLineWidth(0.3);
+    doc.rect(x, p.y, bw, bh);
+    p.font(7.3, 'bold', MUTED);
+    p.text(p.split(t.label.toUpperCase(), bw - 6)[0], x + 3, p.y + 4.5);
+    if (t.note) {
+      p.font(7.6, 'bold', t.c);
+      p.text(p.split(t.note, bw - 6)[0], x + 3, p.y + 9);
+    }
+    p.draw([170, 180, 192]);
+    doc.line(x + 3, p.y + bh - 12, x + bw - 3, p.y + bh - 12);
+    p.font(7.3, 'normal', MUTED);
+    p.text('Nama:', x + 3, p.y + bh - 7.6);
+    if (t.nama) {
+      p.font(7.8, 'bold', TEXT);
+      p.text(p.split(t.nama, bw - 18)[0], x + 12, p.y + bh - 7.6);
+    }
+    p.font(7.3, 'normal', MUTED);
+    p.text('Tanggal:', x + 3, p.y + bh - 3.2);
+  });
+  p.y += bh + 3;
+  if (a.penyetujuIds.length > 3) {
+    p.font(7.2, 'italic', MUTED);
+    p.text(`+ ${a.penyetujuIds.length - 3} penyetuju lain tercatat di tabel keputusan.`, M, p.y + 2);
+  }
+
+  p.footer(printedBy, 'Dokumen internal - keputusan tercatat di CRM (masalah pipeline)');
+  return doc;
+}
 
 export function pdfDownload(doc: JsPDF, fileName: string) {
   doc.save(fileName.replace(/[^\w.-]+/g, '_'));

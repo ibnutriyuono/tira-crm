@@ -203,7 +203,7 @@ function dayCount(a: string, b: string): number {
 
 /**
  * "Laporan Kunjungan Customer" -- the printed visit report attached to a
- * travel reimbursement claim for Finance (A4 landscape). It is proof of the
+ * travel reimbursement claim for Finance (A4 portrait, hemat tinta). It is proof of the
  * trip: who went where and when, who approved it, and what each planned
  * customer visit achieved. Costs are claimed on Finance's own form.
  *
@@ -236,7 +236,7 @@ export function buildTripPrintHtml(trip: VisitTrip, photos: { visitId: string; s
   return `<!doctype html><html lang="id"><head><meta charset="utf-8">
 <title>Laporan Kunjungan ${esc(tripDocNo(trip))} - ${esc(trip.ownerName)}</title>
 <style>
-@page{size:A4 landscape;margin:12mm}
+@page{size:A4 portrait;margin:12mm}
 *{box-sizing:border-box}
 body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#111;margin:0}
 h1{font-size:16px;margin:0 0 2px;letter-spacing:.03em}
@@ -250,8 +250,8 @@ table{width:100%;border-collapse:collapse}
 .info td:first-child,.info td:nth-child(3){width:120px;color:#444}
 .visits{margin-top:10px}
 .visits th,.visits td{border:1px solid #444;padding:5px;vertical-align:top}
-.visits th{background:#e8e8e8;font-size:10px;text-transform:uppercase}
-.visits td.real{min-width:200px;height:40px}
+.visits th{background:#fff;border-bottom:2px solid #111;font-size:10px;text-transform:uppercase}
+.visits td.real{min-width:160px;height:40px}
 .c{text-align:center}
 .nw{white-space:nowrap}
 .tag{font-size:9px;color:#8a4b00;font-style:italic}
@@ -264,14 +264,14 @@ table{width:100%;border-collapse:collapse}
 .lampiran{page-break-before:always}
 .lampiran h2{font-size:14px;margin:0 0 2px}
 .lv{border:1px solid #444;margin-top:10px;page-break-inside:avoid}
-.lv-head{background:#e8e8e8;padding:5px 8px;display:flex;justify-content:space-between;gap:12px;font-size:11px}
+.lv-head{background:#fff;border-bottom:1.5px solid #111;padding:5px 8px;display:flex;justify-content:space-between;gap:12px;font-size:11px}
 .lv-body{padding:8px}
 .uraian{white-space:pre-wrap;line-height:1.5;font-size:11px}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 .photos figure{margin:0;border:1px solid #bbb;padding:3px;page-break-inside:avoid}
-.photos img{width:100%;height:58mm;object-fit:cover;display:block}
+.photos img{width:100%;height:45mm;object-fit:cover;display:block}
 .photos figcaption{font-size:8.5px;color:#555;margin-top:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-@media screen{body{padding:16px;max-width:1100px;margin:auto}}
+@media screen{body{padding:16px;max-width:800px;margin:auto}}
 </style></head><body>
 <div class="head"><div><h1>LAPORAN KUNJUNGAN CUSTOMER</h1>
 <div class="sub">Lampiran Reimbursement Perjalanan Dinas · PT. TIRA AUSTENITE, Tbk · Steel Division</div></div>

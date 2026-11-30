@@ -123,6 +123,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 /* ===== KPI cards ===== */
 .kpi-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px;}
 @media (max-width:560px){ .kpi-grid{grid-template-columns:1fr;} }
+/* Ringkasan pipeline (9 kartu): muat satu baris di layar lebar, label 2 baris
+   disejajarkan supaya angka sebaris, angka tidak pernah terpotong. */
+.kpi-sum{grid-template-columns:repeat(9,minmax(0,1fr));}
+@media (max-width:1699px){ .kpi-sum{grid-template-columns:repeat(5,minmax(0,1fr));} }
+@media (max-width:1149px){ .kpi-sum{grid-template-columns:repeat(3,minmax(0,1fr));} }
+.kpi-sum .kpi{display:flex; flex-direction:column; min-width:0;}
+.kpi-sum .label{min-height:2.7em; line-height:1.35;}
+.kpi-sum .value{white-space:nowrap; font-size:clamp(18px,1.45vw,22px); margin-top:2px; font-variant-numeric:tabular-nums;}
+.kpi-sum .foot{line-height:1.4;}
+@media (max-width:560px){ .kpi-sum{grid-template-columns:repeat(2,minmax(0,1fr));} .kpi-sum .label{min-height:0;} }
 .kpi{
   background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
   padding:14px 16px; box-shadow:var(--shadow-1); position:relative; overflow:hidden;
@@ -1580,6 +1590,8 @@ body:has(.chat-fab) .modal-foot{padding-right:88px}
 .ld-kpi:disabled{cursor:default}
 .ld-kpi .lb{font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--text-soft)}
 .ld-kpi .n{font-family:var(--font-ibm-plex-mono),monospace;font-size:20px;font-weight:700}
+.ld-kpi .n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ld-tbl td.nowrap{white-space:nowrap}
 .ld-kpi .sub{font-size:11.5px;color:var(--text-soft)}
 .ld-kpi.grn{border-left-color:#2F8F5B}.ld-kpi.org{border-left-color:#C47F2C}.ld-kpi.red{border-left-color:#B94A3D}.ld-kpi.red .n{color:#B94A3D}.ld-kpi.vio{border-left-color:#6B4FA0}.ld-kpi.gry{border-left-color:#8A96A3}.ld-kpi.blu{border-left-color:#2F5576}
 .ld-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}
@@ -2118,6 +2130,17 @@ button.dk-tile:hover{border-color:var(--steel-500); box-shadow:var(--shadow-1);}
 .stk-locs span{background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:0 5px;font-size:11.5px;white-space:nowrap}
 .stk-locs span.here{background:#E3F1E8;border-color:#9CC9AE;color:#1D5A37;font-weight:600}
 .stk-sug .link-btn{margin-top:4px}
+/* Jawaban RFQ Purchasing di atas saran stok — biru, beda dari stok (hijau). */
+.stk-sug.rfq-sug{border-color:#BCD3EE;background:#EFF5FC}
+.rfq-sug .stk-head b{color:#1F4E86}
+.rfq-sug .stk-list li{border-color:#D3E2F4}
+.rfq-sug .stk-list li.ref{border-color:#8DB3E2}
+.rfq-sug .stk-list li.picked{border-color:#2563A8;box-shadow:0 0 0 1px #2563A8 inset}
+.rfq-badge{background:#2563A8;color:#fff;font-weight:700;letter-spacing:.02em}
+.rfq-info{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:11.5px;color:#475569;min-width:0}
+.rfq-info .rfq-sec{color:#7A3E00;background:#FFF4E0;border:1px solid #F2D7A6;border-radius:4px;padding:0 5px}
+.rfq-info .rfq-note{font-style:italic;overflow-wrap:anywhere}
+.rfq-sug+.stk-sug{margin-top:6px}
 .stk-up{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
 .stk-up>div{flex:1;min-width:260px}
 .stk-up-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
@@ -2391,3 +2414,39 @@ button.dk-tile:hover{border-color:var(--steel-500); box-shadow:var(--shadow-1);}
 .kt-pk .bad{color:var(--rust-600)}
 .kt-pk .ok{color:var(--green-600)}
 @media (max-width:700px){.kt-pop{width:260px}.kt-item-h{flex-direction:column;align-items:stretch}}
+
+/* Permintaan persetujuan di masalah (issues/IssueApprovals.tsx) */
+.iap-wrap:empty{display:none}
+.iap{display:flex;flex-direction:column;gap:8px}
+.iap.compact{margin-top:8px}
+.iap-toggle{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.iap-form{border:1px solid #D9CFF0;background:#F8F5FE;border-radius:10px;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.iap-form-head{display:flex;justify-content:space-between;align-items:center}
+.iap-card{border:1px solid var(--border,#DDE3EA);border-left:4px solid #C9A227;border-radius:10px;padding:10px 12px;background:#fff}
+.iap-card.disetujui{border-left-color:#2F8F5B}.iap-card.ditolak{border-left-color:#B94A3D}.iap-card.dibatalkan{border-left-color:#8A96A3;opacity:.8}
+.iap-card.mine{border-color:#B9A6E6;box-shadow:0 0 0 2px #EDE6FB}
+.iap-card-h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.iap-card-tools{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.iap-detail{font-size:13px;margin-top:3px;white-space:pre-line}
+.iap-voters{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.iap-voters li{display:grid;grid-template-columns:22px minmax(120px,auto) 1fr;gap:6px;align-items:baseline}
+.iap-dot{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:700;background:#EEF1F5;color:#5B6B82}
+.iap-dot.setuju{background:#E3F1EA;color:#1F6146}.iap-dot.tolak{background:#F8E7E3;color:#9C3524}
+.iap-ans .ok{color:#1F6146}.iap-ans .bad{color:#9C3524}
+.iap-answer{margin-top:8px;border-top:1px dashed #DDE3EA;padding-top:8px;display:flex;flex-direction:column;gap:4px}
+.iap-no{color:#9C3324;border-color:#E3A39C}
+.iap-new{border-top:1px dashed #DDE3EA;padding-top:6px}
+
+/* Pindah ruang kerja VP: CRM <-> SCM (Purchasing) */
+.ws-switch{display:inline-flex; border-radius:999px; padding:3px; gap:2px; flex:none;}
+.ws-switch button{border:0; background:transparent; border-radius:999px; padding:6px 14px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s,color .15s;}
+.ws-switch button.on{cursor:default;}
+.ws-dark,.ws-compact{background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.22);}
+.ws-dark button,.ws-compact button{color:#dfe5ec;}
+.ws-dark button:not(.on):hover,.ws-compact button:not(.on):hover{background:rgba(255,255,255,.14); color:#fff;}
+.ws-dark button.on,.ws-compact button.on{background:#C47F2C; color:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25);}
+.ws-light{background:var(--slate-100,#eef1f4); border:1px solid var(--border,#d8dee5);}
+.ws-light button{color:var(--slate-600,#4a5563);}
+.ws-light button:not(.on):hover{background:#fff; color:var(--ink,#1B2430);}
+.ws-light button.on{background:#1B2430; color:#fff;}
+.ws-compact button{padding:5px 10px; font-size:12px;}

@@ -32,6 +32,11 @@ import { emptyRow, materialToRow, rowToMaterial, type SpecRow } from '@/lib/mate
 import { useDataStore } from '@/store/useDataStore';
 import { useT } from '@/store/useLangStore';
 import { useUiStore } from '@/store/useUiStore';
+import { ItemChat } from '../ItemChat';
+import { ItemChatBadge, useItemChatCounts } from '../ItemChatBadge';
+import { PurchIssueModal, focusIssue } from '../purchasing/PurchIssueModal';
+import { isOpenIssue } from '@/lib/issues';
+import { isPurchasingRoleClient } from '@/lib/doc-lines';
 
 type View = 'list' | 'form' | 'detail';
 const kgT = (n: number) => `${Math.round(n).toLocaleString('id-ID')} kg`;
@@ -183,6 +188,7 @@ export function FupbModal() {
 }
 
 function FupbList({ rows, loading, canCreate, onNew, onOpen }: { rows: FupbRow[]; loading: boolean; canCreate: boolean; onNew: () => void; onOpen: (id: string) => void }) {
+  const chatCounts = useItemChatCounts('fupb', true);
   const tr = useT();
   const toast = useDataStore((s) => s.toast);
   const [status, setStatus] = useState<'' | 'open' | FupbStatus>('open');
@@ -579,7 +585,7 @@ function FupbList({ rows, loading, canCreate, onNew, onOpen }: { rows: FupbRow[]
             <tbody>
               {list.map((r) => (
                 <tr key={r.id} className="if-row" onClick={() => onOpen(r.id)}>
-                  <td><b className="mono" style={{ fontSize: 12.5 }}>{r.noFupb}</b><div style={{ fontSize: 11.5, color: 'var(--text-soft)' }}>{formatDateID(r.tglFupb)}</div></td>
+                  <td><b className="mono" style={{ fontSize: 12.5 }}>{r.noFupb}</b><ItemChatBadge count={chatCounts[r.id]} /><div style={{ fontSize: 11.5, color: 'var(--text-soft)' }}>{formatDateID(r.tglFupb)}</div></td>
                   <td>{r.cabang}<div style={{ fontSize: 11.5, color: 'var(--text-soft)' }}>{r.pengaju}</div></td>
                   <td>{r.customer || <span style={{ color: 'var(--text-soft)' }}>{tr('(stok umum)')}</span>}{r.kontrakNomor && <div style={{ fontSize: 11.5, color: 'var(--text-soft)' }}>{tr('Kontrak')} {r.kontrakNomor}</div>}</td>
                   <td style={{ maxWidth: 280 }}>{r.items[0]?.uraian || '-'}{r.items.length > 1 && <span style={{ color: 'var(--text-soft)' }}> +{r.items.length - 1}</span>}</td>
@@ -727,6 +733,10 @@ function FupbDetail({ f, canProcess, onChanged, onEdit }: { f: FupbRow; canProce
   const canEdit = owner && ['diajukan', 'diterima'].includes(f.status);
   const open = FUPB_OPEN.includes(f.status);
   const stock = useStock(true);
+  const [report, setReport] = useState(false);
+  const canReportIssue = !!me && (isPurchasingRoleClient(me.role) || me.role === 'admin');
+  // Masalah aktif atas FUP B ini (dilaporkan Purchasing; diskusinya di thread FUP B di bawah).
+  const activeIssue = useDataStore((s) => s.issues.find((i) => i.prospectId === `doc:fupb:${f.id}` && isOpenIssue(i))) || null;
   const [printing, setPrinting] = useState(false);
   const [signFor, setSignFor] = useState<'print' | 'pdf' | null>(null);
   const [signers, setSigners] = useState<Signer[]>([]);
@@ -804,6 +814,12 @@ function FupbDetail({ f, canProcess, onChanged, onEdit }: { f: FupbRow; canProce
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginBottom: 8 }}>
             <button type="button" className="btn btn-outline btn-sm" disabled={printing} onClick={() => openSign('print')} title={tr('Cetak formulir FUP B ini')}>🖨 {tr('Cetak')}</button>
             <button type="button" className="btn btn-outline btn-sm" disabled={printing} onClick={() => openSign('pdf')} title={tr('Unduh PDF FUP B ini')}>⤓ PDF</button>
+            {canReportIssue && !activeIssue && (
+              <button type="button" className="btn btn-outline btn-sm btn-flag" onClick={() => setReport(true)}>⚑ {tr('Laporkan masalah')}</button>
+            )}
+            {activeIssue && (
+              <button type="button" className="btn btn-outline btn-sm btn-flag" onClick={() => { focusIssue(activeIssue.id); if (me && isPurchasingRoleClient(me.role)) useUiStore.getState().closeModal(); else useUiStore.getState().openModal('pipelineIssues'); }} title={tr('Buka di tab ⚑ Masalah')}>⚑ {tr('Masalah aktif')}</button>
+            )}
           </div>
           <span className={`badge ${tone(f.status)}`} style={{ ...badgeStyle(f.status), fontSize: 13, padding: '4px 10px' }}>{tr(FUPB_STATUS[f.status]?.label || f.status)}</span>
           <div className="field-note" style={{ margin: '4px 0 0' }}>{tr(FUPB_STATUS[f.status]?.hint || '')}</div>
@@ -916,6 +932,27 @@ function FupbDetail({ f, canProcess, onChanged, onEdit }: { f: FupbRow; canProce
             <button type="button" className="btn btn-outline btn-sm" style={{ color: '#9C3324', borderColor: '#E3A39C' }} disabled={busy} onClick={() => void act('batal')}>{tr('Batalkan usulan')}</button>
           )}
         </div>
+      )}
+
+      <div>
+        <b style={{ fontSize: 13.5 }}>{tr('Diskusi')}</b>
+        <div className="field-note" style={{ margin: '2px 0 8px' }}>{tr('Pengaju, cabang, Purchasing / IPC dan GM Operation membaca thread yang sama; PIC masalah FUP B ini ikut berdiskusi di sini.')}</div>
+        <ItemChat entity="fupb" entityId={f.id} />
+      </div>
+
+      {report && (
+        <PurchIssueModal
+          target={{
+            fupbId: f.id,
+            noDoc: f.noFupb,
+            cabang: f.cabang,
+            customer: f.customer || '',
+            sales: f.pengaju,
+            hasProspect: false,
+            items: f.items.map((it) => it.uraian).filter(Boolean),
+          }}
+          onClose={() => setReport(false)}
+        />
       )}
 
       <div>

@@ -8,8 +8,9 @@ import { bmUserIds, notify, purchasingUserIds, requesterUserIds, seUserIds } fro
 import { groupOfCustomer } from '@/lib/kam-server';
 import type { SafeUser } from '@/lib/types';
 import { guard } from '@/lib/permissions-server';
+import { fupbScopeWhere, ownerRecipients, purchRecipients } from '@/lib/fupb-server';
 
-const ENTITIES = ['prospect', 'rfq', 'fupa'] as const;
+const ENTITIES = ['prospect', 'rfq', 'fupa', 'fupb'] as const;
 type ItemEntity = (typeof ENTITIES)[number];
 
 function parseEntity(v: string | null): ItemEntity | null {
@@ -23,18 +24,26 @@ function parseEntity(v: string | null): ItemEntity | null {
  */
 /** PIC Line 05 only reads/writes the discussion of RFQ / FUP A with a Line 05 item. */
 async function chatVisible(user: SafeUser, entity: string, entityId: string): Promise<boolean> {
+  // FUP B: siapa pun yang boleh membuka FUP B itu (pengaju, cabangnya, Purchasing / GM Operation, pimpinan),
+  // ditambah penanggung jawab masalah yang dilaporkan atas FUP B tsb.
+  if (entity === 'fupb') {
+    const f = await prisma.fupb.findFirst({ where: { AND: [{ id: entityId }, await fupbScopeWhere(user)] }, select: { id: true } });
+    if (f) return true;
+    const pj = await prisma.prospectIssue.findFirst({ where: { prospectId: `doc:fupb:${entityId}`, OR: [{ pjIds: { array_contains: [user.id] } }, { penyetujuIds: { array_contains: [user.id] } }] }, select: { id: true } });
+    return !!pj;
+  }
   // Kelola Role: diskusi ikut hak Lihat modul dokumennya (prospek → Prospek & Pipeline,
   // RFQ / FUP A → RFQ / FUP A). Penanggung jawab masalah pada prospek tetap boleh ikut berdiskusi.
   if (await guard(user, entity === 'prospect' ? 'prospek' : 'rfq', 'v')) {
     if (entity !== 'prospect') return false;
-    const pj = await prisma.prospectIssue.findFirst({ where: { prospectId: entityId, pjIds: { array_contains: [user.id] } }, select: { id: true } });
+    const pj = await prisma.prospectIssue.findFirst({ where: { prospectId: entityId, OR: [{ pjIds: { array_contains: [user.id] } }, { penyetujuIds: { array_contains: [user.id] } }] }, select: { id: true } });
     return !!pj;
   }
   if (user.role !== 'purchasing05') return true;
   if (entity === 'rfq') return docVisibleTo(user, { rfqId: entityId });
   if (entity === 'fupa') return docVisibleTo(user, { fupaId: entityId });
   if (entity === 'prospect') {
-    const pj = await prisma.prospectIssue.findFirst({ where: { prospectId: entityId, pjIds: { array_contains: [user.id] } }, select: { id: true } });
+    const pj = await prisma.prospectIssue.findFirst({ where: { prospectId: entityId, OR: [{ pjIds: { array_contains: [user.id] } }, { penyetujuIds: { array_contains: [user.id] } }] }, select: { id: true } });
     return !!pj;
   }
   return false;
@@ -123,6 +132,23 @@ export async function POST(req: Request) {
         title: `Pesan baru di ${entity === 'rfq' ? 'RFQ' : 'FUP A'} ${noDoc}`,
         message: `${user.name}: ${preview}`,
       });
+    }
+  }
+
+  // FUP B: Purchasing / GM Operation, pembuat + BM & Admin Sales cabangnya,
+  // PJ masalah yang terbuka atas FUP B ini, dan siapa saja yang sudah ikut berdiskusi.
+  if (entity === 'fupb') {
+    const f = await prisma.fupb.findUnique({ where: { id: entityId }, select: { noFupb: true, cabang: true, createdById: true } });
+    if (f) {
+      const recipients = new Set<string>([...(await purchRecipients()), ...(await ownerRecipients(f))]);
+      const issue = await prisma.prospectIssue.findFirst({ where: { prospectId: `doc:fupb:${entityId}`, status: { in: ['open', 'proses'] } }, select: { pjIds: true } });
+      (Array.isArray(issue?.pjIds) ? (issue!.pjIds as string[]) : []).forEach((id) => recipients.add(id));
+      const prior = await prisma.itemMessage.findMany({ where: { entity, entityId }, select: { authorUsername: true }, distinct: ['authorUsername'] });
+      const names = prior.map((m) => m.authorUsername).filter((u): u is string => !!u && u !== user.username);
+      if (names.length) (await prisma.user.findMany({ where: { username: { in: names } }, select: { id: true } })).forEach((u) => recipients.add(u.id));
+      recipients.delete(user.id);
+      const preview = text.length > 80 ? `${text.slice(0, 80)}…` : text;
+      await notify({ userIds: Array.from(recipients), type: 'fupb_chat', entity: 'fupb', entityId, title: `Pesan baru di FUP B ${f.noFupb}`, message: `${user.name}: ${preview}` });
     }
   }
 

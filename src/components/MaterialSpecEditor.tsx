@@ -16,12 +16,15 @@ import {
   roundUpKg,
   rowBeratPc,
   rowTotal,
+  rowUraian,
   type DimKey,
   type SpecRow,
 } from '@/lib/material-spec';
 
 import { useT } from '@/store/useLangStore';
 import { StockSuggest } from './StockSuggest';
+import { rfqAnswersFor } from '@/lib/rfq-match';
+import type { Rfq } from '@/lib/types';
 import { StockPicker, stockToSpec } from './StockPicker';
 import { useMaterialLexicon } from '@/hooks/useMaterialLexicon';
 import { findGrade, gradeOptions, parseWithLexicon } from '@/lib/material-learn';
@@ -37,6 +40,8 @@ interface Props {
   hideSummary?: boolean;
   /** Prospek: cabang prospek — stok gudang di cabang ini ditandai "Ready stock". */
   cabang?: string;
+  /** Prospek: RFQ prospek ini — jawabannya tampil paling atas di saran harga. */
+  rfqs?: Rfq[];
 }
 
 const kg = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
@@ -46,7 +51,7 @@ const kg = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 2 }
  * Bentuk decides which dimension boxes show; berat/pc (rounded up) and the
  * uraian are filled in from them, and either can still be typed over.
  */
-export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hideSummary, cabang = '' }: Props) {
+export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hideSummary, cabang = '', rfqs }: Props) {
   const tr = useT();
   const [paste, setPaste] = useState('');
   const [showPaste, setShowPaste] = useState(false);
@@ -334,7 +339,17 @@ export function MaterialSpecEditor({ variant, rows, onChange, renderRowExtra, hi
                 dim={r.dim}
                 cabang={cabang}
                 chosen={String(r.src?.stokItemNo || '')}
-                onUse={(p) => update(idx, { ...(p.hargaKg ? { hargaKg: p.hargaKg } : {}), ...(p.stok && !r.stok ? { stok: p.stok } : {}), src: { ...(r.src || {}), stokItemNo: p.itemNo } })}
+                onUse={(p) => update(idx, { ...(p.hargaKg ? { hargaKg: p.hargaKg } : {}), ...(p.stok && !r.stok ? { stok: p.stok } : {}), src: { ...(r.src || {}), stokItemNo: p.itemNo, rfqKey: undefined } })}
+                rfq={
+                  variant === 'prospek' && rfqs?.length
+                    ? {
+                        answers: rfqAnswersFor({ line: r.line, uraian: rowUraian(r), grade: r.grade }, rfqs),
+                        beratPc: rowBeratPc(r),
+                        chosenKey: String(r.src?.rfqKey || ''),
+                        onUse: (p) => update(idx, { hargaKg: p.hargaKg, src: { ...(r.src || {}), rfqKey: p.rfqKey, stokItemNo: undefined } }),
+                      }
+                    : undefined
+                }
               />
             )}
             {prospek && !fupb && (

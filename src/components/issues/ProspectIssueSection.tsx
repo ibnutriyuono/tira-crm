@@ -6,6 +6,7 @@ import type { Prospect } from '@/lib/types';
 import { useDataStore } from '@/store/useDataStore';
 import { useUiStore } from '@/store/useUiStore';
 import { IssueForm, issueAgeText, nameOf, useRoster } from './shared';
+import { IssueApprovals } from './IssueApprovals';
 import { useCan } from '@/hooks/useCan';
 
 import { useT } from '@/store/useLangStore';
@@ -52,6 +53,7 @@ export function ProspectIssueSection({ prospect }: { prospect: Prospect }) {
             {issue.pjIds.length > 0 && <> {tr("· PJ:")} {issue.pjIds.map((id) => nameOf(roster, id)).join(', ')}</>}
           </div>
           <div style={{ marginTop: 3 }}>{issue.keterangan}</div>
+          <IssueApprovals issue={issue} compact />
           <div className="issue-row" style={{ marginTop: 6 }}>
             {issue.status === 'usulan' && isBm && canE && (
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setForm('terima')}>

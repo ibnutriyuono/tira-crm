@@ -10,12 +10,8 @@ type RGB = [number, number, number];
 const hex = (h: string): RGB => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 const INK = hex('1A222B');
 const STEEL = hex('456484');
-const AMBER = hex('C47F2C');
 const SOFT = hex('5B6573');
 const GRID = hex('C9D3DD');
-const ZEBRA = hex('F3F5F7');
-const GRAND = hex('FBF1E4');
-const WHITE: RGB = [255, 255, 255];
 
 const PAGE_W = 210;
 const PAGE_H = 297;
@@ -118,7 +114,7 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
       }
     }
     const lineY = Math.max(logoBottom, ty) + 3;
-    doc.setDrawColor(...AMBER);
+    doc.setDrawColor(...INK);
     doc.setLineWidth(0.8);
     doc.line(ML, lineY, PAGE_W - MR, lineY);
     y = lineY + 7;
@@ -185,9 +181,9 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
   }
   const xs = widths.reduce<number[]>((a, w, i) => [...a, i === 0 ? ML : a[i - 1] + widths[i - 1]], []);
 
-  const drawRow = (cells: string[], opt: { head?: boolean; fill?: RGB; bold?: boolean; aligns: ('left' | 'center' | 'right')[]; spans?: number[] }) => {
+  const drawRow = (cells: string[], opt: { head?: boolean; bold?: boolean; aligns: ('left' | 'center' | 'right')[]; spans?: number[] }) => {
     const size = opt.head ? 8.5 : 9;
-    font(size, opt.head || opt.bold ? 'bold' : 'normal', opt.head ? WHITE : INK);
+    font(size, opt.head || opt.bold ? 'bold' : 'normal', INK);
     // Lebar tiap sel (mempertimbangkan colspan).
     const spans = opt.spans ?? cells.map(() => 1);
     let ci = 0;
@@ -200,10 +196,6 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
     const wrapped = cells.map((c, i) => wrap(c, geo[i].w - PAD * 2));
     const h = Math.max(...wrapped.map((l) => l.length)) * cellLH + PAD * 2;
     if (y + h > BOTTOM) return { h, fits: false };
-    if (opt.head || opt.fill) {
-      doc.setFillColor(...(opt.head ? INK : opt.fill!));
-      doc.rect(ML, y, CW, h, 'F');
-    }
     doc.setDrawColor(...GRID);
     doc.setLineWidth(0.2);
     wrapped.forEach((lines, i) => {
@@ -214,6 +206,13 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
       const top = y + (h - lines.length * cellLH) / 2 + cellLH * 0.78;
       lines.forEach((ln, j) => doc.text(ln, tx0, top + j * cellLH, { align: a }));
     });
+    // Hemat tinta: kepala tabel & baris TOTAL ditandai garis hitam tebal, bukan blok warna.
+    if (opt.head || opt.bold) {
+      doc.setDrawColor(...INK);
+      doc.setLineWidth(0.5);
+      doc.line(ML, y, ML + CW, y);
+      if (opt.head) doc.line(ML, y + h, ML + CW, y + h);
+    }
     y += h;
     return { h, fits: true };
   };
@@ -223,7 +222,7 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
   header();
   items.forEach((it, r) => {
     const cells = cols.map((c) => c.cell(it, r));
-    const opt = { aligns: cols.map((c) => c.align), fill: r % 2 === 1 ? ZEBRA : undefined };
+    const opt = { aligns: cols.map((c) => c.align), };
     if (!drawRow(cells, opt).fits) {
       newPage();
       header();
@@ -231,7 +230,7 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
     }
   });
   for (const t of tot.rows) {
-    const opt = { aligns: ['right', 'right'] as ('left' | 'center' | 'right')[], spans: [cols.length - 1, 1], bold: t.bold, fill: t.bold ? GRAND : undefined };
+    const opt = { aligns: ['right', 'right'] as ('left' | 'center' | 'right')[], spans: [cols.length - 1, 1], bold: t.bold };
     if (!drawRow([t.label, t.value], opt).fits) {
       newPage();
       drawRow([t.label, t.value], opt);
@@ -320,7 +319,7 @@ export async function buildQuotePdf(d: QuoteData, o: QuoteOpts, logo: LogoImage 
         doc.text(`  ·  ${tx.division}`, ML + cw, 13);
         font(8, 'normal', SOFT);
         doc.text(clean(`${L.headerDoc} ${d.nomor}`), PAGE_W - MR, 13, { align: 'right' });
-        doc.setDrawColor(...AMBER);
+        doc.setDrawColor(...INK);
         doc.setLineWidth(0.4);
         doc.line(ML, 15.5, PAGE_W - MR, 15.5);
       }

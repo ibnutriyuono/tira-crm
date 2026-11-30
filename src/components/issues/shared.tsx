@@ -29,6 +29,9 @@ import { ItemChat } from '../ItemChat';
 import { openPurchDoc } from '@/hooks/useCrmSocket';
 
 import { useT } from '@/store/useLangStore';
+import { useUiStore } from '@/store/useUiStore';
+import { ApprovalRequestFields, IssueApprovals } from './IssueApprovals';
+import type { ApprovalInput } from '@/lib/issue-approval';
 export interface RosterUser {
   id: string;
   username: string;
@@ -109,19 +112,19 @@ function plusDays(n: number) {
 }
 
 /** PJ: chip user + tambah user dari daftar; PJ pertama = utama. */
-export function PjPicker({ value, onChange, roster, suggested, disabled }: { value: string[]; onChange: (v: string[]) => void; roster: RosterUser[]; suggested: string[]; disabled?: boolean }) {
+export function PjPicker({ value, onChange, roster, suggested, disabled, addLabel, noPrimary, emptyLabel }: { value: string[]; onChange: (v: string[]) => void; roster: RosterUser[]; suggested: string[]; disabled?: boolean; addLabel?: string; noPrimary?: boolean; emptyLabel?: string }) {
   const tr = useT();
   return (
     <div className="issue-pj">
       <div className="issue-pj-chips">
-        {value.length === 0 && <span className="field-note" style={{ margin: 0 }}>{tr("Belum ada penanggung jawab.")}</span>}
+        {value.length === 0 && <span className="field-note" style={{ margin: 0 }}>{emptyLabel || tr("Belum ada penanggung jawab.")}</span>}
         {value.map((id, i) => {
           const u = roster.find((x) => x.id === id);
           return (
             <span key={id} className="kam-chip">
               {u ? u.name : tr("(user)")}
               <span className="issue-pj-role">{u ? `${ROLE_LABELS[u.role] || u.role}${u.cabang ? ` ${u.cabang}` : ''}` : ''}</span>
-              {i === 0 ? <span className="badge steel issue-pj-tag">{tr("utama")}</span> : suggested.includes(id) ? <span className="badge amber issue-pj-tag">{tr("usulan")}</span> : null}
+              {i === 0 && !noPrimary ? <span className="badge steel issue-pj-tag">{tr("utama")}</span> : suggested.includes(id) ? <span className="badge amber issue-pj-tag">{tr("usulan")}</span> : null}
               {!disabled && (
                 <button type="button" aria-label={`Hapus ${u?.name || ''}`} onClick={() => onChange(value.filter((x) => x !== id))}>
                   ×
@@ -133,7 +136,7 @@ export function PjPicker({ value, onChange, roster, suggested, disabled }: { val
       </div>
       {!disabled && (
         <select value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
-          <option value="">{tr("+ Tambah penanggung jawab (pilih user)…")}</option>
+          <option value="">{addLabel || tr("+ Tambah penanggung jawab (pilih user)…")}</option>
           {roster.filter((u) => !value.includes(u.id) && u.role !== 'admin').map((u) => (
             <option key={u.id} value={u.id}>{userLabel(u)}</option>
           ))}
@@ -170,6 +173,7 @@ export function IssueForm({ mode, prospect, issue, kategoriAwal, saran, onDone, 
   const [pjIds, setPjIds] = useState<string[]>([]);
   const [alasan, setAlasan] = useState('');
   const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState<ApprovalInput | null>(null);
   const withPj = mode !== 'usulan';
 
   // Usulan PJ awal setelah daftar user termuat.
@@ -193,7 +197,7 @@ export function IssueForm({ mode, prospect, issue, kategoriAwal, saran, onDone, 
   async function submit() {
     setBusy(true);
     try {
-      const body = { kategori, urgensi, keterangan, targetDate, pjIds };
+      const body = { kategori, urgensi, keterangan, targetDate, pjIds, ...(mode !== 'terima' && approval ? { persetujuan: approval } : {}) };
       const r =
         mode === 'terima' && issue
           ? await api.put<{ issue: PipelineIssue }>(`/api/pipeline-issues/${issue.id}`, { action: 'terima', ...body })
@@ -267,6 +271,7 @@ export function IssueForm({ mode, prospect, issue, kategoriAwal, saran, onDone, 
       <div className="field-note" style={{ margin: 0 }}>
         {mode === 'usulan' ? tr("BM akan menerima notifikasi dan membuat laporan resmi (menentukan penanggung jawab).") : tr("Belum ditangani 2 hari → notifikasi ke BM; belum selesai 4 hari → RM & GM. Lampiran: unggah di bagian Lampiran prospek.")}
       </div>
+      {mode !== 'terima' && <ApprovalRequestFields value={approval} onChange={setApproval} cabang={prospect.cabang} />}
       {mode === 'terima' && (
         <div className="issue-reject">
           <input type="text" value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder={tr("Alasan bila usulan ditolak…")} />
@@ -285,6 +290,21 @@ export function IssueForm({ mode, prospect, issue, kategoriAwal, saran, onDone, 
       </div>
     </div>
   );
+}
+
+/** Kartu persetujuan di detail masalah (tidak tampil bila tidak ada & user tidak terlibat). */
+function ApprovalsCard({ issue }: { issue: PipelineIssue }) {
+  return (
+    <div className="issue-card iap-wrap">
+      <IssueApprovals issue={issue} />
+    </div>
+  );
+}
+
+/** Buka detail FUP B (dokumen asal laporan Purchasing). */
+function openFupb(id: string) {
+  useUiStore.setState({ fupbCtx: { id, view: 'detail' } });
+  useUiStore.getState().openModal('fupb');
 }
 
 /** Panel detail masalah: ringkasan prospek (baca), dokumen terkait, laporan, diskusi kartu, tindak lanjut. */
@@ -307,12 +327,14 @@ export function IssueDetail({ issue }: { issue: PipelineIssue }) {
   const canE = useCan('masalah', 'e');
 
   const docs = useMemo(() => {
-    const list = [
+    const list: { kind: 'RFQ' | 'FUPA' | 'FUPB'; id: string; no: string }[] = [
       ...rfqs.filter((r) => r.prospectId === issue.prospectId || (issue.docJenis === 'rfq' && r.id === issue.docId)).map((r) => ({ kind: 'RFQ' as const, id: r.id, no: r.noRfq || 'RFQ' })),
       ...fupas.filter((f) => f.prospectId === issue.prospectId || (issue.docJenis === 'fupa' && f.id === issue.docId)).map((f) => ({ kind: 'FUPA' as const, id: f.id, no: f.noFupa || 'FUP A' })),
     ];
+    // FUP B (tanpa prospek): dokumen asal laporan Purchasing.
+    if (issue.docJenis === 'fupb' && issue.docId) list.push({ kind: 'FUPB', id: issue.docId, no: issue.noDoc || 'FUP B' });
     return list.filter((d, i) => list.findIndex((x) => x.id === d.id) === i);
-  }, [rfqs, fupas, issue.prospectId, issue.docJenis, issue.docId]);
+  }, [rfqs, fupas, issue.prospectId, issue.docJenis, issue.docId, issue.noDoc]);
   const isBm = !!me && (me.role === 'admin' || (issue.sumber === 'purchasing' ? canManagePurchIssue(me.role) : me.role === 'bm' && up(me.cabang) === up(issue.cabang)));
   const isPj = !!me && issue.pjIds.includes(me.id);
   const canHandle = canE && (isPj || isBm);
@@ -356,10 +378,10 @@ export function IssueDetail({ issue }: { issue: PipelineIssue }) {
         <div className="issue-docs">
           <span className="kam-role">{tr("DOKUMEN TERKAIT")}</span>
           {docs.length === 0 ? (
-            <span className="field-note" style={{ margin: 0 }}>{tr("— belum ada RFQ / FUP A")}</span>
+            <span className="field-note" style={{ margin: 0 }}>{tr("— belum ada RFQ / FUP A / FUP B")}</span>
           ) : (
             docs.map((d) => (
-              <button key={d.id} type="button" className="issue-doc" onClick={() => openPurchDoc(d.kind, d.id)}>
+              <button key={d.id} type="button" className="issue-doc" onClick={() => (d.kind === 'FUPB' ? openFupb(d.id) : openPurchDoc(d.kind as 'RFQ' | 'FUPA', d.id))}>
                 {d.no} ↗
               </button>
             ))
@@ -379,6 +401,8 @@ export function IssueDetail({ issue }: { issue: PipelineIssue }) {
           {issue.status === 'selesai' && <div className="issue-done">✓ {issue.solusi} · {issue.hasil ? HASIL_META[issue.hasil] : ''} ({issue.selesaiNama})</div>}
         </div>
       </div>
+
+      <ApprovalsCard issue={issue} />
 
       <div className="issue-card">
         <div className="issue-detail-head" style={{ marginBottom: 6 }}>

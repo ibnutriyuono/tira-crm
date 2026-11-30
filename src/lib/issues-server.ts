@@ -4,6 +4,8 @@ import { canManagePurchIssue, isBranchRole } from './roles';
 import { notify, opsLeadIds, vpIds } from './notify';
 import { ESKALASI_ATAS_HARI, ESKALASI_BM_HARI, HASIL_META, issueCatLabel, type PipelineIssue } from './issues';
 import type { SafeUser } from './types';
+import { randomUUID } from 'crypto';
+import type { ApprovalInput, IssueApproval } from './issue-approval';
 
 type ProspectLite = { id: string; se: string | null; cabang: string | null; reg: number | null; customer: string; status: number };
 
@@ -11,7 +13,8 @@ const up = (s: string | null | undefined) => (s || '').trim().toUpperCase();
 
 /** Masalah yang boleh dilihat user: cakupan prospeknya, ditambah semua masalah yang menjadikannya PJ. */
 export function issueScopeWhere(user: SafeUser): Record<string, unknown> {
-  const mine = { pjIds: { array_contains: [user.id] } };
+  // PJ atau penyetuju permintaan persetujuan selalu boleh melihat masalahnya.
+  const mine = { OR: [{ pjIds: { array_contains: [user.id] } }, { penyetujuIds: { array_contains: [user.id] } }] };
   if (user.role === 'sales') return { OR: [{ se: { equals: user.se || '__none__', mode: 'insensitive' } }, mine] };
   if (isBranchRole(user.role)) return { OR: [{ cabang: { equals: user.cabang || '__none__', mode: 'insensitive' } }, mine] };
   if (user.role === 'rm') return { OR: [{ reg: user.reg ?? -1 }, mine] };
@@ -74,7 +77,7 @@ export const bmsOf = (cabang: string | null) => (cabang ? ids({ role: 'bm', caba
 /** Catatan otomatis di thread Diskusi kartu prospek (thread yang sama dengan Purchasing). */
 export async function postSystemMessage(prospectId: string, text: string): Promise<void> {
   try {
-    const m = /^doc:(rfq|fupa):(.+)$/.exec(prospectId || '');
+    const m = /^doc:(rfq|fupa|fupb):(.+)$/.exec(prospectId || '');
     const message = await prisma.itemMessage.create({
       data: { entity: m ? m[1] : 'prospect', entityId: m ? m[2] : prospectId, author: 'Sistem', authorUsername: 'system', role: 'system', text: text.slice(0, 1000) },
     });
@@ -84,7 +87,7 @@ export async function postSystemMessage(prospectId: string, text: string): Promi
   }
 }
 
-export async function notifyIssue(i: PipelineIssue, userIds: string[], actor: SafeUser | null, type: 'issue_proposed' | 'issue_new' | 'issue_update' | 'issue_escalated', title: string, message: string): Promise<void> {
+export async function notifyIssue(i: PipelineIssue, userIds: string[], actor: SafeUser | null, type: 'issue_proposed' | 'issue_new' | 'issue_update' | 'issue_escalated' | 'issue_approval', title: string, message: string): Promise<void> {
   const list = userIds.filter((u) => !actor || u !== actor.id);
   await notify({ userIds: list, type, entity: 'issue', entityId: i.id, title, message: message.slice(0, 300) });
 }
@@ -152,4 +155,16 @@ export async function sweepIssueEscalation(opts: { force?: boolean; now?: Date }
   } catch (err) {
     console.error('[issue] gagal eskalasi', err);
   }
+}
+
+/** Permintaan persetujuan baru (status menunggu). */
+export function makeApproval(x: ApprovalInput, user: SafeUser): IssueApproval {
+  return { id: randomUUID(), judul: x.judul, detail: x.detail, mintaOleh: user.id, mintaNama: user.name, at: new Date().toISOString(), penyetujuIds: x.penyetujuIds, jawaban: [], status: 'menunggu', selesaiAt: null };
+}
+
+/** Catatan di thread diskusi + notifikasi ke para penyetuju. */
+export async function announceApproval(i: PipelineIssue, a: IssueApproval, user: SafeUser): Promise<void> {
+  const names = await pjText(a.penyetujuIds);
+  await postSystemMessage(i.prospectId, `🗳 ${user.name} meminta persetujuan: ${a.judul}${a.detail ? ` — ${a.detail}` : ''} · penyetuju: ${names}`);
+  await notifyIssue(i, a.penyetujuIds, user, 'issue_approval', `🗳 Mohon persetujuan: ${i.customer}`, `${a.judul}${a.detail ? ` — ${a.detail}` : ''} · diminta ${user.name}`);
 }

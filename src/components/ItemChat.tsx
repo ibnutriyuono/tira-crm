@@ -8,7 +8,7 @@ import { useDataStore } from '@/store/useDataStore';
 import type { ItemChatMessage, ItemEntity } from '@/lib/types';
 
 import { useT } from '@/store/useLangStore';
-const ENTITY_LABELS: Record<ItemEntity, string> = { prospect: 'prospek', rfq: 'RFQ', fupa: 'FUP A' };
+const ENTITY_LABELS: Record<ItemEntity, string> = { prospect: 'prospek', rfq: 'RFQ', fupa: 'FUP A', fupb: 'FUP B' };
 
 function timeLabel(iso: string) {
   const d = new Date(iso);

@@ -965,6 +965,11 @@ model ProspectIssue {
   docJenis       String?
   docId          String?
   noDoc          String?
+  /// Permintaan persetujuan (phase68): [{ id, judul, detail, mintaOleh, mintaNama, at,
+  /// penyetujuIds, jawaban: [{ userId, nama, keputusan: setuju|tolak, alasan, at }], status }]
+  persetujuan    Json      @default("[]")
+  /// Gabungan semua penyetuju — dipakai cakupan data (penyetuju boleh melihat masalahnya).
+  penyetujuIds   Json      @default("[]")
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

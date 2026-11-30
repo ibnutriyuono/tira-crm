@@ -9,8 +9,8 @@ import { PURCH_ISSUE_CATS, SARAN_META, issueCatLabel, issueInputError, urgensiLa
 import { isPurchasingRole } from '@/lib/auth';
 import { itemsHaveLine } from '@/lib/doc-lines';
 import type { SafeUser } from '@/lib/types';
-import { bmsOf, canPropose, canReport, cleanPjIds, existingUserIds, issueScopeWhere, issueSnapshot, notifyIssue, pjText, postSystemMessage, salesOf } from '@/lib/issues-server';
-import { opsLeadIds } from '@/lib/notify';
+import { announceApproval, bmsOf, canPropose, canReport, cleanPjIds, existingUserIds, issueScopeWhere, issueSnapshot, makeApproval, notifyIssue, pjText, postSystemMessage, salesOf } from '@/lib/issues-server';
+import { approvalInputError, cleanApprovalInput, type IssueApproval } from '@/lib/issue-approval';
 
 /**
  * Masalah pipeline yang boleh dilihat user: semua yang aktif, ditambah yang
@@ -82,6 +82,8 @@ export async function POST(req: Request) {
   const pjIds = mode === 'lapor' ? await existingUserIds(cleanPjIds(b.pjIds)) : [];
   const err = issueInputError(b, mode === 'lapor', pjIds);
   if (err) return NextResponse.json({ error: err }, { status: 400 });
+  const ap = await approvalFromBody(b, user);
+  if (ap.error) return NextResponse.json({ error: ap.error }, { status: 400 });
 
   const base = {
     ...issueSnapshot(p),
@@ -94,8 +96,8 @@ export async function POST(req: Request) {
   const issue = (await prisma.prospectIssue.create({
     data:
       mode === 'lapor'
-        ? { ...base, status: 'open', pjIds, dilaporOleh: user.id, dilaporNama: user.name, dilaporAt: new Date() }
-        : { ...base, status: 'usulan', pjIds: [], diajukanOleh: user.id, diajukanNama: user.name },
+        ? { ...base, ...approvalData(ap.approval), status: 'open', pjIds, dilaporOleh: user.id, dilaporNama: user.name, dilaporAt: new Date() }
+        : { ...base, ...approvalData(ap.approval), status: 'usulan', pjIds: [], diajukanOleh: user.id, diajukanNama: user.name },
   })) as unknown as PipelineIssue;
   emitCrmEvent('issue:updated', issue);
 
@@ -108,15 +110,29 @@ export async function POST(req: Request) {
     await postSystemMessage(p.id, `⚑ Diajukan ke BM (${user.name}): ${cat}. ${issue.keterangan}`);
     await notifyIssue(issue, await bmsOf(p.cabang), user, 'issue_proposed', `⚑ Usulan masalah dari ${user.name}: ${p.customer}`, `${cat}. ${issue.keterangan}`);
   }
+  if (ap.approval) await announceApproval(issue, ap.approval, user);
   await logActivity({ user, action: 'create', entity: 'prospect', entityId: p.id, summary: `${mode === 'lapor' ? 'Melaporkan' : 'Mengajukan'} masalah pipeline "${cat}" untuk ${p.customer}` });
   return NextResponse.json({ issue }, { status: 201 });
 }
 
+/** Permintaan persetujuan opsional saat melapor / mengajukan masalah. */
+async function approvalFromBody(b: Record<string, unknown>, user: SafeUser): Promise<{ approval: IssueApproval | null; error: string | null }> {
+  const x = cleanApprovalInput(b.persetujuan);
+  if (!x) return { approval: null, error: null };
+  x.penyetujuIds = await existingUserIds(x.penyetujuIds);
+  const error = approvalInputError(x, user.id);
+  return error ? { approval: null, error } : { approval: makeApproval(x, user), error: null };
+}
+const approvalData = (a: IssueApproval | null) => (a ? { persetujuan: [a] as never, penyetujuIds: a.penyetujuIds as never } : {});
+
 /**
- * mode "purch" — Purchasing melaporkan masalah dari detail RFQ / FUP A atau
- * item PO Indent. Masuk sebagai USULAN ke GM Operation (menunjuk PJ atau
- * menolak); Sales pemilik prospek diberi tahu. RFQ tanpa prospek tetap
- * bisa dilaporkan, diskusinya di thread RFQ.
+ * mode "purch" — Purchasing melaporkan masalah dari detail RFQ / FUP A /
+ * FUP B atau item PO Indent. Langsung menjadi masalah TERBUKA (tidak lewat
+ * persetujuan GM Operation lebih dulu): Purchasing men-tag PIC sebagai
+ * penanggung jawab (minimal satu; PIC pertama = PJ utama). GM Operation
+ * hanya ikut bila di-tag, sama seperti user lain. Semua PJ + Sales pemilik
+ * prospek diberi tahu. Dokumen tanpa
+ * prospek (RFQ lepas, FUP B) berdiskusi di thread dokumennya.
  */
 async function purchReport(user: SafeUser, b: Record<string, unknown>) {
   if (!isPurchasingRole(user.role) && user.role !== 'admin') return NextResponse.json({ error: 'Hanya Purchasing.' }, { status: 403 });
@@ -128,12 +144,13 @@ async function purchReport(user: SafeUser, b: Record<string, unknown>) {
   const itemsTxt = (Array.isArray(b.items) ? b.items : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
   const urgensi = ['tinggi', 'sedang', 'rendah'].includes(String(b.urgensi)) ? String(b.urgensi) : 'sedang';
 
-  let docJenis: 'rfq' | 'fupa' | 'po' = 'rfq';
+  let docJenis: 'rfq' | 'fupa' | 'fupb' | 'po' = 'rfq';
   let docId = '';
   let noDoc = '';
   let cabang: string | null = null;
   let customer = '';
   let prospectId: string | null = null;
+  let ownerId: string | null = null;
   if (b.rfqId) {
     const d = await prisma.rfq.findUnique({ where: { id: String(b.rfqId) } });
     if (!d) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
@@ -154,6 +171,15 @@ async function purchReport(user: SafeUser, b: Record<string, unknown>) {
     cabang = d.cabang;
     customer = d.customer || '';
     prospectId = d.prospectId;
+  } else if (b.fupbId) {
+    const d = await prisma.fupb.findUnique({ where: { id: String(b.fupbId) } });
+    if (!d) return NextResponse.json({ error: 'FUP B tidak ditemukan' }, { status: 404 });
+    docJenis = 'fupb';
+    docId = d.id;
+    noDoc = d.noFupb || 'FUP B';
+    cabang = d.cabang;
+    customer = d.customer || '';
+    ownerId = d.createdById;
   } else if (b.prospectId) {
     docJenis = 'po';
     prospectId = String(b.prospectId);
@@ -171,18 +197,34 @@ async function purchReport(user: SafeUser, b: Record<string, unknown>) {
     ? issueSnapshot(p as unknown as { id: string; se: string | null; cabang: string | null; reg: number | null; customer: string; status: number })
     : { prospectId: `doc:${docJenis}:${docId}`, se: null, cabang, reg: null, customer: customer || noDoc };
   if (!snap.cabang) return NextResponse.json({ error: 'Cabang dokumen tidak diketahui.' }, { status: 400 });
+  if (!p) {
+    const docActive = await prisma.prospectIssue.findFirst({ where: { prospectId: snap.prospectId, status: { in: ['usulan', 'open', 'proses'] } } });
+    if (docActive) return NextResponse.json({ error: `${noDoc} sudah punya masalah aktif — lanjutkan lewat diskusi masalah itu.`, issueId: docActive.id }, { status: 409 });
+  }
+
+  // Hanya PIC yang di-tag Purchasing (GM Operation ikut hanya bila di-tag).
+  const pjIds = (await existingUserIds(cleanPjIds(b.pjIds))).slice(0, 12);
+  if (!pjIds.length) return NextResponse.json({ error: 'Tag minimal satu PIC penanggung jawab.' }, { status: 400 });
+  const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.targetDate || '')) ? String(b.targetDate) : null;
+  const ap = await approvalFromBody(b, user);
+  if (ap.error) return NextResponse.json({ error: ap.error }, { status: 400 });
 
   const keterangan = [`[${noDoc}] ${ket}`, itemsTxt.length ? `Item: ${itemsTxt.join('; ')}` : '', solusi ? `Usulan solusi: ${solusi}` : ''].filter(Boolean).join('\n').slice(0, 2000);
   const issue = (await prisma.prospectIssue.create({
     data: {
       ...snap,
-      status: 'usulan',
+      ...approvalData(ap.approval),
+      status: 'open',
       kategori,
       urgensi,
       keterangan,
-      pjIds: [],
+      targetDate,
+      pjIds,
       diajukanOleh: user.id,
       diajukanNama: user.name,
+      dilaporOleh: user.id,
+      dilaporNama: user.name,
+      dilaporAt: new Date(),
       sumber: 'purchasing',
       docJenis,
       docId,
@@ -191,9 +233,13 @@ async function purchReport(user: SafeUser, b: Record<string, unknown>) {
   })) as unknown as PipelineIssue;
   emitCrmEvent('issue:updated', issue);
   const cat = issueCatLabel(kategori);
-  await postSystemMessage(issue.prospectId, `⚑ Purchasing (${user.name}) melaporkan masalah ${noDoc}: ${cat}. ${ket}`);
-  await notifyIssue(issue, await opsLeadIds(), user, 'issue_proposed', `⚑ Laporan Purchasing: ${snap.customer}`, `${noDoc} · ${cat}. ${ket}`);
-  if (snap.se) await notifyIssue(issue, await salesOf(snap.se), user, 'issue_update', `⚑ Purchasing melaporkan masalah: ${snap.customer}`, `${noDoc} · ${cat}. ${ket}`);
+  const pjs = await pjText(pjIds);
+  await postSystemMessage(issue.prospectId, `⚑ Purchasing (${user.name}) melaporkan masalah ${noDoc}: ${cat}. ${ket} · PJ: ${pjs}`);
+  await notifyIssue(issue, pjIds, user, 'issue_new', `⚑ Masalah dari Purchasing: ${snap.customer}`, `${noDoc} · ${cat} · urgensi ${urgensiLabel(urgensi)} · PJ: ${pjs}. ${ket}`);
+  if (snap.se) await notifyIssue(issue, (await salesOf(snap.se)).filter((id) => !pjIds.includes(id)), user, 'issue_update', `⚑ Purchasing melaporkan masalah: ${snap.customer}`, `${noDoc} · ${cat}. ${ket}`);
+  if (ap.approval) await announceApproval(issue, ap.approval, user);
+  // FUP B: pembuat usulan ikut diberi tahu (dokumen tanpa Sales pemilik prospek).
+  if (ownerId && !pjIds.includes(ownerId)) await notifyIssue(issue, [ownerId], user, 'issue_update', `⚑ Purchasing melaporkan masalah: ${noDoc}`, `${cat}. ${ket}`);
   await logActivity({ user, action: 'create', entity: docJenis === 'po' ? 'prospect' : docJenis, entityId: docId, summary: `Purchasing melaporkan masalah "${cat}" pada ${noDoc}` });
   return NextResponse.json({ issue }, { status: 201 });
 }

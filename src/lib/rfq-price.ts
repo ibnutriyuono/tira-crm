@@ -1,4 +1,4 @@
-import { canSeeHpp } from './roles';
+import { canSeeHpp, canSeeMarginPct } from './roles';
 import type { RfqItem } from './types';
 
 /**
@@ -132,7 +132,17 @@ export function stripPurchSecrets<T extends { items?: unknown; purchNotes?: stri
 }
 
 export function docForRole<T extends { items?: unknown; purchNotes?: string | null }>(doc: T, role: string | null | undefined): T {
-  return canSeeHpp(role) ? doc : stripPurchSecrets(doc);
+  if (canSeeHpp(role)) return doc;
+  const out = stripPurchSecrets(doc);
+  // BM melihat margin dalam persen saja (tanpa HPP / vendor): `marginView` per item.
+  if (canSeeMarginPct(role) && Array.isArray(doc.items) && Array.isArray(out.items)) {
+    const src = doc.items as Partial<RfqItem & RfqHppFields>[];
+    out.items = (out.items as Record<string, unknown>[]).map((it, i) => {
+      const m = src[i] && hasHpp(src[i]) ? actualMargin(src[i]) : null;
+      return m == null || !it || typeof it !== 'object' ? it : { ...it, marginView: Math.round(m * 10) / 10 };
+    });
+  }
+  return out;
 }
 
 /**
@@ -142,6 +152,7 @@ export function docForRole<T extends { items?: unknown; purchNotes?: string | nu
 export function carryHpp(prev: RfqItem | undefined, next: RfqItem): RfqItem {
   const out = { ...(next as RfqItem & RfqHppFields) };
   HPP_KEYS.forEach((k) => delete out[k]);
+  delete (out as { marginView?: unknown }).marginView;
   if (!prev) return out;
   const p = prev as RfqItem & RfqHppFields;
   HPP_KEYS.forEach((k) => {

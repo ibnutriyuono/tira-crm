@@ -16,8 +16,8 @@ import type { RfqItem, SafeUser } from './types';
 
 export const PURCHASING_SOURCE = 'purchasing';
 
-type DocKind = 'rfq' | 'fupa' | 'prospect';
-const DOC_LABEL: Record<DocKind, string> = { rfq: 'RFQ', fupa: 'FUP A', prospect: 'prospek' };
+type DocKind = 'rfq' | 'fupa' | 'fupb' | 'prospect';
+const DOC_LABEL: Record<DocKind, string> = { rfq: 'RFQ', fupa: 'FUP A', fupb: 'FUP B', prospect: 'prospek' };
 
 /** Hari ini (WIB) "YYYY-MM-DD". */
 const todayWib = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -102,6 +102,9 @@ export async function logDiscussion(user: SafeUser, kind: DocKind, entityId: str
     } else if (kind === 'fupa') {
       const f = await prisma.fupa.findUnique({ where: { id: entityId }, select: { noFupa: true, customer: true, cabang: true, reg: true } });
       if (f) doc = { kind, id: entityId, no: f.noFupa, customer: f.customer, cabang: f.cabang, reg: f.reg };
+    } else if (kind === 'fupb') {
+      const f = await prisma.fupb.findUnique({ where: { id: entityId }, select: { noFupb: true, customer: true, cabang: true, reg: true } });
+      if (f) doc = { kind, id: entityId, no: f.noFupb, customer: f.customer || '', cabang: f.cabang, reg: f.reg };
     } else {
       const p = await prisma.prospect.findUnique({ where: { id: entityId }, select: { customer: true, cabang: true, reg: true, uraian: true } });
       if (p) doc = { kind, id: entityId, no: p.uraian ? clip(p.uraian, 60) : null, customer: p.customer, cabang: p.cabang, reg: p.reg, prospectId: entityId };

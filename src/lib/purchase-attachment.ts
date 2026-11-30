@@ -188,3 +188,27 @@ export function buildPurchaseRequest(p: Prospect, opts: { rfqs: Rfq[]; stock: St
     showHpp: opts.showHpp,
   };
 }
+
+/** Bidang jawaban RFQ yang ikut dicetak di dokumen FUP A (harga, HPP, vendor). */
+const RFQ_ANSWER_KEYS = ['hargaPurchasing', 'currency', 'uom', 'coo', 'deliveryTime', 'noQuote', 'hpp', 'hppCur', 'kurs', 'vendorNama', 'marginPct'] as const;
+
+/**
+ * FUP A → RFQ rujukannya: tiap item FUP A dicocokkan dengan item RFQ rujukan
+ * (grade sama + tebal / diameter sama, dahulukan yang sudah dijawab) lalu
+ * harga jawaban, HPP & vendor RFQ itu disalin bila item FUP A belum punya
+ * jawaban sendiri. `_rfqNo` = nomor RFQ asal harga tsb.
+ */
+export function attachRfqRef<T extends RfqItem>(items: T[], rfqs: Rfq[]): (T & { _rfqNo?: string })[] {
+  if (!rfqs.length) return items;
+  return items.map((it) => {
+    const own = num(it.hargaPurchasing) > 0 || !!it.noQuote;
+    const hit = matchRfqItem({ grade: String(it.grade || ''), dim: { tebal: String(it.thick || ''), dia: String(it.dia || '') }, line: String(it.line || '') }, rfqs);
+    if (!hit) return it;
+    if (own) return { ...it, _rfqNo: hit.rfq.noRfq || '-' };
+    const add: Record<string, unknown> = {};
+    RFQ_ANSWER_KEYS.forEach((k) => {
+      if (hit.it[k] !== undefined && hit.it[k] !== null && hit.it[k] !== '') add[k] = hit.it[k];
+    });
+    return { ...it, ...add, _rfqNo: hit.rfq.noRfq || '-' };
+  });
+}

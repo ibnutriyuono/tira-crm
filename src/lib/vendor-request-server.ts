@@ -50,8 +50,12 @@ export async function buildVrPdf(lines: VrLine[], meta: { docNo: string; tenggat
   ].map((c, i) => ({ ...c, h: T.cols[i] }));
   const head = () => {
     let x = 14;
-    doc.setFillColor(27, 36, 48).rect(14, y - 4.5, W - 28, 7, 'F');
-    doc.setTextColor(255).setFont('helvetica', 'bold').setFontSize(8.5);
+    // Kepala tabel hemat tinta: tanpa blok warna, garis hitam atas & bawah.
+    doc.setDrawColor(17).setLineWidth(0.4);
+    doc.line(14, y - 4.5, W - 14, y - 4.5);
+    doc.line(14, y + 2.5, W - 14, y + 2.5);
+    doc.setLineWidth(0.2);
+    doc.setTextColor(17).setFont('helvetica', 'bold').setFontSize(8.5);
     cols.forEach((c) => {
       doc.text(c.h, x + 1.5, y);
       x += c.w;

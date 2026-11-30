@@ -22,6 +22,7 @@ import { IconActivity, IconBag, IconBarChart, IconBell, IconCalendar, IconCart, 
 
 import { useT } from '@/store/useLangStore';
 import { LangSwitch } from './LangSwitch';
+import { WorkspaceSwitch } from './WorkspaceSwitch';
 const ROLE_LABEL: Record<string, { label: string; color: string }> = {
   admin: { label: 'Admin', color: 'amber' },
   vp: { label: 'VP', color: 'rust' },
@@ -103,6 +104,7 @@ export function TopBar() {
           <h1>{tr("CRM TIRA")}</h1>
           <span className="sub">{tr("Steel Division · PT. TIRA AUSTENITE,")} <span style={{ textTransform: 'none' }}>{tr("Tbk")}</span></span>
         </div>
+        <WorkspaceSwitch current="crm" />
       </div>
       <div className="topbar-right">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>

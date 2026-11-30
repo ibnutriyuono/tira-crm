@@ -296,7 +296,7 @@ export interface RosterUser {
   paused?: boolean;
 }
 
-export type ItemEntity = 'prospect' | 'rfq' | 'fupa';
+export type ItemEntity = 'prospect' | 'rfq' | 'fupa' | 'fupb';
 
 export interface ItemChatMessage {
   id: string;
@@ -368,6 +368,7 @@ export type NotificationType =
   | 'fupa_done'
   | 'rfq_chat'
   | 'fupa_chat'
+  | 'fupb_chat'
   | 'rfq_cancelled'
   | 'fupa_cancelled'
   | 'trip_submitted'
@@ -386,6 +387,7 @@ export type NotificationType =
   | 'issue_new'
   | 'issue_update'
   | 'issue_escalated'
+  | 'issue_approval'
   | 'announcement'
   | 'po_eta'
   | 'po_arrived'
