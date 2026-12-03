@@ -522,9 +522,9 @@ export function PurchasingBoard({
 
       {isPic05 && (
         <div className="pic05-banner">
-          <span className="pic05-tag">{tr("PIC LINE 05")}</span>
+          <span className="pic05-tag">{tr("ESTIMATOR")}</span>
           <span>
-            {tr("Anda hanya melihat")} <b>{tr("RFQ dan FUP A yang berisi material Line 05")}</b> {tr("(fabrikasi):")} {rfqs.length} {tr("RFQ ·")} {fupas.length} {tr("FUP A. Prospek, customer dan target penjualan tidak ditampilkan.")}
+            {tr("Anda melihat")} <b>{tr("semua RFQ dan FUP A unit Tira Andalan Steel, serta dokumen yang berisi material Line 05")}</b> {tr("(fabrikasi):")} {rfqs.length} {tr("RFQ ·")} {fupas.length} {tr("FUP A. Prospek, customer dan target penjualan tidak ditampilkan.")}
           </span>
         </div>
       )}
@@ -1043,6 +1043,7 @@ function RfqAnswerPanel({ rfqId, readOnly }: { rfqId: string; readOnly: boolean 
   const canAnswer = canNow('rfq', 'e') && !!currentUser && ['purchasing', 'purchasing05', 'admin', 'gm', 'gmops', 'vp'].includes(currentUser.role);
   void readOnly;
 
+  const patokanPct = useDataStore.getState().opsRules.stockMarginPct;
   const defKurs = (cur: string) => (cur === 'USD' ? kurs?.usd || undefined : cur === 'EUR' ? kurs?.eur || undefined : undefined);
   function setItem(idx: number, patch: Partial<HppItem>) {
     setItems((prev) =>
@@ -1053,6 +1054,8 @@ function RfqAnswerPanel({ rfqId, readOnly }: { rfqId: string; readOnly: boolean 
         if (patch.hppCur !== undefined) n.kurs = patch.hppCur === 'IDR' ? 1 : defKurs(patch.hppCur) ?? n.kurs;
         if (patch.vendorId !== undefined) n.vendorNama = vendors.find((v) => v.id === patch.vendorId)?.nama || undefined;
         if (hasHpp(n)) {
+          // Margin belum diisi: isian awal = margin harga patokan (default 35% → HPP ÷ 0,65).
+          if (n.margin == null || Number.isNaN(Number(n.margin))) n.margin = patokanPct;
           n.hargaPurchasing = sellPrice(n) || n.hargaPurchasing;
           n.currency = 'IDR';
         }

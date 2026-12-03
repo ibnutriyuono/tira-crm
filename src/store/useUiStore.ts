@@ -58,6 +58,10 @@ export type ModalKey =
   | 'visitTasks'
   | 'leadDesk'
   | 'opsRules'
+  | 'unitCabang'
+  | 'fakturCheck'
+  | 'teamPerf'
+  | 'userProfile'
   | 'leadForm'
   | null;
 
@@ -218,6 +222,11 @@ interface UiState {
   /** Nama customer yang dibuka di Profil Customer, dan layar asalnya. */
   profileCustomer: string | null;
   profileReturnTo: ModalKey;
+  /** Profil User: user yang dibuka (null = Profil Saya) dan modal asal. */
+  userProfileId: string | null;
+  userProfileReturn: ModalKey | null;
+  /** Profil yang dibuka sebelumnya (tombol Kembali dari profil bawahan). */
+  userProfilePrev: (string | null)[];
   vendorEditId: string | null;
   /** `sourceRfqId` promotes a won RFQ; `prospectId` starts one straight from a
       Kanban card, where there is no RFQ to carry the header over from. */
@@ -330,6 +339,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   vendorEditId: null,
   fupaCtx: null,
   sppCtx: null,
+  userProfileId: null,
+  userProfileReturn: null,
+  userProfilePrev: [],
   quotationProspectId: null,
   rfqCtx: null,
   purchDetailCtx: null,

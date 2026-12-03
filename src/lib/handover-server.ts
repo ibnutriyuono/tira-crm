@@ -92,7 +92,7 @@ interface Loaded {
   /** Tugas kunjungan yang DIBERIKAN user lama dan belum dilaporkan. */
   given: { id: string }[];
   groups: { id: string; name: string; entities: unknown; ketuaId: string | null; anggotaIds: unknown }[];
-  targets: { id: string; periode: string; amount: number; cabang: string }[];
+  targets: { id: string; periode: string; amount: number; cabang: string; unitUsaha: string }[];
 }
 
 async function load(fromUserId: string): Promise<Loaded | null> {
@@ -124,7 +124,7 @@ async function load(fromUserId: string): Promise<Loaded | null> {
     tasks,
     given,
     groups: groups as Loaded['groups'],
-    targets: targets.filter((t) => t.amount > 0).map((t) => ({ id: t.id, periode: t.periode, amount: t.amount, cabang: t.cabang })),
+    targets: targets.filter((t) => t.amount > 0).map((t) => ({ id: t.id, periode: t.periode, amount: t.amount, cabang: t.cabang, unitUsaha: t.unitUsaha || 'TS' })),
   };
 }
 
@@ -300,22 +300,22 @@ export async function executeHandover(actor: SafeUser, input: ExecuteInput): Pro
   }
 
   // --- 5. Target bulan depan s.d. Desember: dibagi sebanding nilai prospek yang diterima.
-  const targetMoves: { periode: string; se: string; before: number; after: number; cabang: string }[] = [];
+  const targetMoves: { periode: string; se: string; before: number; after: number; cabang: string; unitUsaha: string }[] = [];
   if (input.targetMode === 'pindah' && fromSe && Array.from(summary.values()).some((s) => s.prospects > 0)) {
     const rs = Array.from(summary.values()).filter((s) => s.se && s.prospects > 0);
     const tot = rs.reduce((a, s) => a + s.nilai, 0);
     const existing = await prisma.seTarget.findMany({ where: { se: { in: rs.map((s) => s.se) }, periode: { in: L.targets.map((t) => t.periode) } } });
-    const cur = new Map(existing.map((t) => [`${up(t.se)}|${t.periode}`, t.amount]));
+    const cur = new Map(existing.map((t) => [`${up(t.se)}|${t.periode}|${t.unitUsaha || 'TS'}`, t.amount]));
     L.targets.forEach((t) => {
       let left = t.amount;
       rs.forEach((s, i) => {
         const share = i === rs.length - 1 ? left : Math.round((tot > 0 ? (t.amount * s.nilai) / tot : t.amount / rs.length) / 1000) * 1000;
         left -= share;
-        const before = cur.get(`${s.se}|${t.periode}`) || 0;
-        targetMoves.push({ periode: t.periode, se: s.se, before, after: before + share, cabang: recips.get(s.userId)?.cabang || t.cabang });
+        const before = cur.get(`${s.se}|${t.periode}|${t.unitUsaha}`) || 0;
+        targetMoves.push({ periode: t.periode, se: s.se, before, after: before + share, cabang: recips.get(s.userId)?.cabang || t.cabang, unitUsaha: t.unitUsaha });
         s.target += share;
       });
-      targetMoves.push({ periode: t.periode, se: fromSe, before: t.amount, after: 0, cabang: t.cabang });
+      targetMoves.push({ periode: t.periode, se: fromSe, before: t.amount, after: 0, cabang: t.cabang, unitUsaha: t.unitUsaha });
     });
   }
 
@@ -363,8 +363,8 @@ export async function executeHandover(actor: SafeUser, input: ExecuteInput): Pro
       }
       for (const t of targetMoves) {
         await tx.seTarget.upsert({
-          where: { se_periode: { se: t.se, periode: t.periode } },
-          create: { se: t.se, periode: t.periode, cabang: t.cabang, amount: t.after, updatedBy: by },
+          where: { se_periode_unitUsaha: { se: t.se, periode: t.periode, unitUsaha: t.unitUsaha } },
+          create: { se: t.se, periode: t.periode, cabang: t.cabang, unitUsaha: t.unitUsaha, amount: t.after, updatedBy: by },
           update: { amount: t.after, updatedBy: by },
         });
       }
@@ -558,8 +558,8 @@ export async function undoHandover(actor: SafeUser, id: string, note: string): P
           await tx.customerGroup.update({ where: { id: k.id }, data: { anggotaIds: ids } });
         }
       }
-      for (const t of (mv.targets || []) as { periode: string; se: string; before: number; after: number }[]) {
-        const cur = await tx.seTarget.findUnique({ where: { se_periode: { se: t.se, periode: t.periode } } });
+      for (const t of (mv.targets || []) as { periode: string; se: string; before: number; after: number; unitUsaha?: string }[]) {
+        const cur = await tx.seTarget.findUnique({ where: { se_periode_unitUsaha: { se: t.se, periode: t.periode, unitUsaha: t.unitUsaha || 'TS' } } });
         if (!cur || Math.abs(cur.amount - t.after) > 1) {
           skipped += 1;
           continue;

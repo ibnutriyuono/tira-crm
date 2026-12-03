@@ -1,5 +1,7 @@
 'use client';
 
+import { canSeeTeamPerf, hasOwnProfile } from '@/lib/user-profile';
+import { userUnits } from '@/lib/units';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api-client';
@@ -113,7 +115,9 @@ export function useNavItems(tr: (s: string) => string): { items: NavItem[]; unre
       c('prospek') && role !== 'marketing' && { id: 'followup', label: tr('Follow-up'), group: 'Kerja', icon: <IconCalendar />, run: open('followUpBoard'), badge: countUrgentFollowUps(prospects), keys: 'papan jatuh tempo terlambat' },
       ['sales', 'bm', 'rm', 'gm', 'vp', 'admin', 'salesadmin'].includes(role) && { id: 'tugas', label: tr('Tugas Kunjungan'), group: 'Kerja', icon: <IconFlag />, run: open('visitTasks'), badge: visitBadge, keys: 'rencana mingguan' },
       !purch && c('masalah') && { id: 'masalah', label: tr('Masalah'), group: 'Kerja', icon: <span aria-hidden="true">⚑</span>, run: open('pipelineIssues'), badge: issueCount, keys: 'issue kendala pipeline' },
-      ['bm', 'rm', 'gm', 'vp', 'admin'].includes(role) && { id: 'margin', label: tr('Persetujuan Diskon'), group: 'Kerja', icon: <IconCheckSquare />, run: open('marginApprovals'), badge: marginBadge, keys: 'diskon margin hpp approval surat penawaran' },
+      canSeeTeamPerf(role) && { id: 'kinerja', label: tr('Kinerja Tim'), group: 'Kerja', icon: <IconBarChart />, run: open('teamPerf'), keys: 'profil sales bm admin sales rapor kinerja tim evaluasi coaching' },
+      ['bm', 'rm', 'gm', 'vp', 'admin'].includes(role) && { id: 'margin', label: tr('Persetujuan Harga'), group: 'Kerja', icon: <IconCheckSquare />, run: open('marginApprovals'), badge: marginBadge, keys: 'diskon margin hpp approval surat penawaran' },
+      ['salesadmin', 'bm', 'rm', 'gm', 'vp', 'admin'].includes(role) && userUnits(me).includes('TS') && { id: 'fakturcek', label: tr('Faktur vs Sales Dashboard'), group: 'Kerja', icon: <IconCheckSquare />, run: open('fakturCheck'), keys: 'sage sales dashboard budget actual faktur selisih upload' },
       c('faktur') && { id: 'antrian', label: tr('Antrian Admin'), group: 'Kerja', icon: <IconCheckSquare />, run: open('adminQueue'), badge: role === 'salesadmin' ? adminTaskCount(prospects) : 0, keys: 'faktur do pengiriman' },
       // Penjualan
       c('prospek', 'e') && { id: 'tambah', label: tr('Tambah Prospek'), group: 'Penjualan', icon: <IconPlus />, run: () => { useUiStore.setState({ editProspectId: null, prospectFormQuote: false }); useUiStore.getState().openModal('prospectForm'); }, keys: 'baru prospek' },
@@ -151,6 +155,7 @@ export function useNavItems(tr: (s: string) => string): { items: NavItem[]; unre
       role === 'admin' && { id: 'roles', label: tr('Kelola Role'), group: 'Admin', icon: <IconUsers />, run: open('roles'), keys: 'hak akses permission' },
       role === 'admin' && { id: 'stock', label: tr('Data Stok Gudang'), group: 'Admin', icon: <IconDatabase />, run: open('stockUpload'), keys: 'sage inventory upload stok hpp gudang' },
       role === 'admin' && { id: 'ops', label: tr('Batas Waktu & Margin'), group: 'Admin', icon: <IconCheckSquare />, run: open('opsRules'), keys: 'eskalasi sla' },
+      (role === 'admin' || (role === 'vp' && !me?.unitUsaha)) && { id: 'unitcabang', label: tr('Unit Usaha & Cabang'), group: 'Admin', icon: <IconCheckSquare />, run: open('unitCabang'), keys: 'tira steel andalan alpha tas aa' },
       c('log') && { id: 'log', label: tr('Log Aktivitas'), group: 'Admin', icon: <IconActivity />, run: open('activity'), keys: 'audit riwayat' },
       // Data
       role === 'admin' && { id: 'import', label: tr('Import Excel'), group: 'Data', icon: <IconImport />, run: () => { useUiStore.setState({ importTarget: 'prospect' }); useUiStore.getState().openModal('import'); } },
@@ -160,6 +165,7 @@ export function useNavItems(tr: (s: string) => string): { items: NavItem[]; unre
       { id: 'save', label: tr('Simpan Perubahan'), group: 'Data', icon: <IconSave />, run: () => void saveAllNow(), keys: 'sinkron refresh' },
       // Lainnya (tidak tampil di navigasi, hanya Ctrl+K)
       { id: 'notif', label: tr('Notifikasi'), group: 'Data', icon: <IconBell />, run: open('notifications') },
+      hasOwnProfile(role) && { id: 'profilsaya', label: tr('Profil Saya'), group: 'Data', icon: <IconTarget />, run: () => { useUiStore.setState({ userProfileId: null, userProfileReturn: null, userProfilePrev: [] }); useUiStore.getState().openModal('userProfile'); }, keys: 'rapor kinerja saya target' },
       { id: 'akun', label: tr('Akun Saya'), group: 'Data', icon: <IconUsers />, run: open('account'), keys: 'password username email' },
       { id: 'lama', label: tr('Tampilan lama'), group: 'Data', icon: <IconPresentation />, run: () => setDeskPref('lama'), keys: 'bar atas' },
       { id: 'keluar', label: tr('Keluar'), group: 'Data', icon: <IconUsers />, run: () => void logoutNow(router), keys: 'logout' },

@@ -36,6 +36,8 @@ import { KeyAccountModal } from './modals/KeyAccountModal';
 import { PipelineIssuesModal } from './modals/PipelineIssuesModal';
 import { AdminQueueModal } from './modals/AdminQueueModal';
 import { OpsRulesModal } from './modals/OpsRulesModal';
+import { UnitCabangModal } from './modals/UnitCabangModal';
+import { FakturCheckModal } from './modals/FakturCheckModal';
 import { MobileShell } from './mobile/MobileShell';
 import { DeskShell } from './desk/DeskShell';
 import { useDeskMode } from '@/hooks/useDeskMode';
@@ -73,6 +75,7 @@ import { SalesActivityModal } from './modals/SalesActivityModal';
 import { ActivityKpiModal } from './modals/ActivityKpiModal';
 import { VisitTripModal } from './modals/VisitTripModal';
 import { AccountModal } from './modals/AccountModal';
+import { TeamPerfModal, UserProfileModal } from './profile/ProfileModals';
 import { RunningText } from './RunningText';
 import { getFilteredProspects, sortProspects } from '@/lib/filter';
 import { useDataStore } from '@/store/useDataStore';
@@ -204,6 +207,8 @@ export function CrmApp() {
       <AdminQueueModal />
       <RolesModal />
       <OpsRulesModal />
+      <UnitCabangModal />
+      <FakturCheckModal />
       <LeadDeskModal />
       <MarketingModal />
       <CancelDocModal />
@@ -240,6 +245,8 @@ export function CrmApp() {
       <VisitTasksModal />
       <ActivityLogModal />
       <AccountModal />
+      <TeamPerfModal />
+      <UserProfileModal />
       <ToastHost />
       <TeamChatWidget />
     </>

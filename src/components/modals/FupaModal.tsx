@@ -195,7 +195,7 @@ export function FupaModal() {
    */
   async function sendToPurchasing() {
     if (disc?.needs && !alreadySent) {
-      toast(`Harga PO ada diskon ${disc.maxDiscount ?? '-'}% — ajukan persetujuan ${disc.levelLabel} dulu (lihat kotak di bawah daftar material).`, 'error');
+      toast(`Harga PO di bawah batas Sales — ajukan persetujuan ${disc.levelLabel} dulu (lihat kotak di bawah daftar material).`, 'error');
       return;
     }
     await save(true, 'FUP A berhasil dikirim ke modul Purchasing');

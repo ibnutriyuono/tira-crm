@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { unitOf } from './units';
 import { logActivity } from './activity';
 import { deriveFromMaterials } from './api-helpers';
 import { cabangRegMap } from './auth';
@@ -19,7 +20,7 @@ import type { Material, RfqItem, SafeUser } from './types';
  */
 export async function resolveRfqProspect(
   user: SafeUser,
-  body: { prospectId?: unknown; createProspect?: unknown; cabang?: unknown; customer?: unknown; items?: unknown },
+  body: { prospectId?: unknown; createProspect?: unknown; cabang?: unknown; customer?: unknown; items?: unknown; unitUsaha?: unknown },
 ): Promise<{ prospectId: string | null; created?: boolean } | { error: NextResponse }> {
   if (body?.createProspect) {
     if (!can(await effectivePerms(user), 'prospek', 'e')) return { error: NextResponse.json({ error: 'Role Anda tidak bisa membuat prospek — pilih prospek yang sudah ada.' }, { status: 403 }) };
@@ -41,6 +42,7 @@ export async function resolveRfqProspect(
     const se = user.role === 'sales' ? (user.se || '').toUpperCase() : '';
     const prospect = await prisma.prospect.create({
       data: {
+        unitUsaha: unitOf(body.unitUsaha),
         reg,
         cabang,
         se,

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { scmUnitOfUser, scmUnits } from '@/lib/units';
 import { logActivity } from '@/lib/activity';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { canEditPurchasing } from '@/lib/auth';
@@ -16,7 +17,7 @@ export async function GET() {
   if (denied) return denied;
   // Purchasing data: Sales-side roles get an empty list (lib/roles.ts#canSeeVendors).
   if (!canSeeVendors(user.role)) return NextResponse.json({ vendors: [] });
-  const vendors = await prisma.vendor.findMany({ orderBy: { nama: 'asc' } });
+  const vendors = await prisma.vendor.findMany({ where: { unitUsaha: { in: scmUnits(user) } }, orderBy: { nama: 'asc' } });
   return NextResponse.json({ vendors });
 }
 
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
   const vendor = await prisma.vendor.create({
     data: {
       nama,
+      unitUsaha: scmUnitOfUser(user),
       pic: String(body?.pic || '').trim(),
       wa: String(body?.wa || '').trim(),
       email: String(body?.email || '').trim(),

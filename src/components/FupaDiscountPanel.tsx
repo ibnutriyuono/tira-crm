@@ -19,11 +19,12 @@ export interface FupaDiscount {
   needs: boolean;
   noProspect?: boolean;
   self?: boolean;
-  discSe: number;
+  marginSe: number;
   level: string | null;
   levelLabel: string;
   maxDiscount: number | null;
-  overVp: boolean;
+  rugi?: boolean;
+  lowestMargin?: number | null;
   below: number;
   checked: number;
   lines: Line[];
@@ -110,14 +111,14 @@ export function FupaDiscountPanel({
   if (!st.below) {
     return (
       <div className="fa-disc ok">
-        <b>{tr('Harga PO sesuai')}</b> — {tr('diskon tiap item dari harga jual Purchasing / saran stok tidak lebih dari')} {fmt1(st.discSe)}% ({st.checked} {tr('item dicek')}).
+        <b>{tr('Harga PO sesuai')}</b> — {tr('semua item di atas batas harga Sales')} ({st.checked} {tr('item dicek')}).
       </div>
     );
   }
   if (!st.needs) {
     return (
       <div className="fa-disc ok">
-        <b>{tr('Diskon harga PO')} {fmt1(st.maxDiscount ?? 0)}%</b> —{' '}
+        <b>{tr('Harga PO di bawah batas Sales')}{st.lowestMargin != null ? ` (${tr('margin')} ${fmt1(st.lowestMargin)}%)` : ''}</b> —{' '}
         {a?.covers && a.status === 'disetujui'
           ? `${tr('sudah disetujui')} ${a.decidedByName || ''}${a.decidedAt ? ` ${formatDateID(a.decidedAt)}` : ''}${a.source === 'penawaran' ? ` ${tr('(persetujuan penawaran)')}` : ''}.`
           : `${tr('dalam wewenang Anda')} (${st.levelLabel}).`}
@@ -127,7 +128,7 @@ export function FupaDiscountPanel({
   return (
     <div className="fa-disc warn" role="status">
       <div>
-        <b>{tr('Perlu persetujuan diskon')} {st.levelLabel}</b> — {tr('harga PO')} {st.below} {tr('item diskon di atas')} {fmt1(st.discSe)}% {tr('dari harga jual Purchasing / saran stok')} ({tr('terbesar')} {fmt1(st.maxDiscount ?? 0)}%{st.overVp ? `, ${tr('melewati batas VP')}` : ''}). {tr('FUP A belum bisa dikirim ke Purchasing sebelum disetujui.')}
+        <b>{tr('Perlu persetujuan harga')} {st.levelLabel}</b> — {tr('harga PO')} {st.below} {tr('item di bawah batas harga Sales')}{st.lowestMargin != null ? ` (${tr('margin terendah')} ${fmt1(st.lowestMargin)}%)` : ''}{st.rugi ? `, ${tr('ada yang di bawah HPP')}` : ''}. {tr('FUP A belum bisa dikirim ke Purchasing sebelum disetujui.')}
       </div>
       <div className="table-wrap">
       <table className="simple-table fa-disc-tbl">

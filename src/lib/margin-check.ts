@@ -7,16 +7,21 @@ import { hasHpp, hppIdr } from './rfq-price';
 import { bestRfqMatch, rfqPriceCands } from './rfq-match';
 import { matchStock, saranHarga, stockGradeKey, unitShort, type StockRow } from './stock';
 import type { Material, Prospect, RfqItem } from './types';
+import type { OpsRules } from './ops-rules';
+import { levelForMargin, type MarginLevel } from './margin-tier';
+import { scmUnits } from './units';
 
 /**
- * Cek diskon Surat Penawaran. Harga di surat dibanding harga jual acuan:
- *  1. harga jual Purchasing dari jawaban RFQ prospek yang sama (Rupiah), atau
- *  2. bila belum ada, saran harga jual stok gudang (HPP stok ÷ (1 − margin)) —
- *     opsi stok yang sama dengan yang tampil di form prospek;
- *     diskon = (harga jual acuan − harga surat) ÷ harga jual acuan
- * Diskon di atas batas Sales (SE) perlu persetujuan bertingkat BM / GM / VP.
- * Harga jual Purchasing & diskon boleh dilihat Sales; HPP & margin hanya
- * untuk role yang boleh melihat HPP (server membuangnya untuk role lain).
+ * Cek harga Surat Penawaran / FUP A / Kontrak. Harga di surat dibanding:
+ *  1. jawaban RFQ prospek yang sama (HPP & harga jual Purchasing), atau
+ *  2. bila belum ada, stok gudang (HPP stok; harga patokan = HPP ÷ (1 − margin
+ *     patokan)) — opsi stok yang sama dengan yang tampil di form prospek.
+ * Margin = (harga surat − HPP) ÷ harga surat. Bila HPP tidak ada, HPP dianggap
+ * harga patokan × (1 − margin patokan). Margin di bawah batas Sales (SE) perlu
+ * persetujuan bertingkat (lib/margin-tier.ts). Diskon dari harga patokan tetap
+ * dihitung untuk tampilan. Harga patokan, diskon & tingkat penyetuju boleh
+ * dilihat Sales; HPP & margin hanya untuk role yang boleh melihat HPP (server
+ * membuangnya untuk role lain).
  */
 export interface QuoteLineIn {
   line?: string;
@@ -32,8 +37,10 @@ export interface MarginLine {
   idx: number;
   /** Ada HPP pembanding di jawaban RFQ. */
   checked: boolean;
-  /** Diskon melewati batas Sales (SE). */
+  /** Margin di bawah batas Sales (SE) — perlu persetujuan. */
   below: boolean;
+  /** Tingkat penyetuju untuk item ini (null = tidak perlu). */
+  lv?: MarginLevel | null;
   /** Harga jual acuan per UOM (Rupiah) — dasar diskon. */
   ref: number | null;
   /** Asal harga acuan: jawaban RFQ Purchasing atau saran harga stok gudang. */
@@ -65,7 +72,7 @@ export function priceKey(items: QuoteLineIn[]): string {
   return createHash('sha1').update(sig).digest('hex').slice(0, 20);
 }
 
-export async function checkQuoteMargins(prospectId: string, items: QuoteLineIn[], maxDisc: number): Promise<MarginLine[]> {
+export async function checkQuoteMargins(prospectId: string, items: QuoteLineIn[], rules: Pick<OpsRules, 'marginSe' | 'marginBm' | 'marginGm' | 'stockMarginPct'>): Promise<MarginLine[]> {
   const rfqs = await prisma.rfq.findMany({ where: { prospectId, cancelledAt: null }, orderBy: { createdAt: 'desc' } });
   const cands = rfqPriceCands(rfqs);
   const viaStock = await stockRefs(prospectId, items);
@@ -111,10 +118,15 @@ export async function checkQuoteMargins(prospectId: string, items: QuoteLineIn[]
     const p = price(it, uom);
     const extra = { refSrc: src, ...(desc ? { refDesc: desc } : {}), ...(perPcs ? { perPcs } : {}) };
     if (!p) return { idx, checked: false, below: false, ref, ...extra, discount: null, margin: null, hpp: hpp || null, price: p, uom, rfqNo: label };
-    const discount = Math.round(((ref - p) / ref) * 1000) / 10;
-    // Gross margin atas harga jual: (harga − HPP) ÷ harga.
-    const margin = hpp > 0 ? Math.round(((p - hpp) / p) * 1000) / 10 : null;
-    return { idx, checked: true, below: discount > maxDisc + 1e-9, ref, ...extra, discount, margin, hpp: hpp || null, price: p, uom, rfqNo: label };
+    const discount = ref > 0 ? Math.round(((ref - p) / ref) * 1000) / 10 : null;
+    // Gross margin atas harga jual: (harga − HPP) ÷ harga. Tanpa HPP: HPP dianggap
+    // harga patokan × (1 − margin patokan).
+    const hppEff = hpp > 0 ? hpp : ref > 0 ? ref * (1 - rules.stockMarginPct / 100) : 0;
+    if (!(hppEff > 0)) return { idx, checked: false, below: false, ref: ref || null, ...extra, discount, margin: null, hpp: null, price: p, uom, rfqNo: label };
+    const marginExact = ((p - hppEff) / p) * 100;
+    const margin = Math.round(marginExact * 10) / 10;
+    const lv = levelForMargin(marginExact, rules);
+    return { idx, checked: true, below: !!lv, lv, ref, ...extra, discount, margin, hpp: hpp || null, price: p, uom, rfqNo: label };
   });
 }
 
@@ -132,7 +144,9 @@ async function stockRefs(prospectId: string, items: QuoteLineIn[]): Promise<({ s
   const rows: SpecRow[] = (getProspectMaterials(prospect as unknown as Prospect) as (Material & SpecExtra)[]).map((x) => materialToRow(x));
   const keys = Array.from(new Set(rows.map((r) => stockGradeKey(r.grade).key).filter(Boolean)));
   if (!keys.length) return none;
-  const [db, rules] = await Promise.all([prisma.stockItem.findMany({ where: { gradeKey: { in: keys } } }), getOpsRules()]);
+  // Stok gudang milik SCM unit prospek: TS & TAS memakai stok bersama (TS), AA terpisah.
+  const scm = scmUnits({ role: 'gm', unitUsaha: prospect.unitUsaha === 'AA' ? 'AA' : 'TS' });
+  const [db, rules] = await Promise.all([prisma.stockItem.findMany({ where: { gradeKey: { in: keys }, unitUsaha: { in: scm } } }), getOpsRules()]);
   if (!db.length) return none;
   const hppById = new Map(db.map((r) => [r.id, r.hpp]));
   const stock: StockRow[] = db.map((r) => ({

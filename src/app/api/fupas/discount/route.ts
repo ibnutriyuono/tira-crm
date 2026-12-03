@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
+import { unitOf } from '@/lib/units';
 import type { Prisma } from '@prisma/client';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { guard } from '@/lib/permissions-server';
 import { assertProspectInScope } from '@/lib/prospect-access';
 import { checkQuoteMargins } from '@/lib/margin-check';
 import { fupaDiscountStatus, marginApproverIdsFor, prospectQuoteLines } from '@/lib/margin-server';
-import { MARGIN_LEVEL_LABEL } from '@/lib/margin-tier';
+import { marginLevelLabel } from '@/lib/margin-tier';
 import { getOpsRules } from '@/lib/ops-escalation';
 import { notify } from '@/lib/notify';
 import { prisma } from '@/lib/prisma';
@@ -35,14 +36,14 @@ export async function POST(req: Request) {
   if (!body.ajukan || !status.needs) return NextResponse.json(status);
 
   const level = status.level || 'vp';
-  const who = MARGIN_LEVEL_LABEL[level];
-  if (status.approval?.status === 'menunggu') return NextResponse.json({ error: `Persetujuan diskon untuk prospek ini sudah diajukan dan menunggu ${who}.` }, { status: 409 });
+  const who = marginLevelLabel(level, status.unitUsaha);
+  if (status.approval?.status === 'menunggu') return NextResponse.json({ error: `Persetujuan harga untuk prospek ini sudah diajukan dan menunggu ${who}.` }, { status: 409 });
   const alasan = String(body.alasan || '').trim().slice(0, 500);
-  if (alasan.length < 5) return NextResponse.json({ error: 'Tulis alasan diskon (min. 5 karakter).' }, { status: 400 });
+  if (alasan.length < 5) return NextResponse.json({ error: 'Tulis alasan harga (min. 5 karakter).' }, { status: 400 });
   const p = scoped.existing!;
   const rules = await getOpsRules();
   const items = prospectQuoteLines(p as unknown as Prospect);
-  const lines = await checkQuoteMargins(prospectId, items, rules.discSe);
+  const lines = await checkQuoteMargins(prospectId, items, rules);
   const snap = lines.map((l) => ({ ...l, uraian: items[l.idx]?.uraian || '' }));
   const lowest = Math.min(...snap.filter((l) => l.below && l.margin != null).map((l) => l.margin as number));
   const fupaId = String(body.fupaId || '').slice(0, 64) || null;
@@ -56,10 +57,11 @@ export async function POST(req: Request) {
       nomor: nomor ? `FUP A ${nomor}` : 'FUP A',
       items: snap as unknown as Prisma.InputJsonValue,
       priceKey: status.key,
-      minMargin: rules.discSe,
+      minMargin: rules.marginSe,
       level,
       lowestMargin: Number.isFinite(lowest) ? lowest : null,
-      basis: 'diskon',
+      basis: 'margin2',
+      unitUsaha: unitOf(p.unitUsaha),
       maxDiscount: status.maxDiscount,
       source: 'fupa',
       fupaId,
@@ -71,13 +73,13 @@ export async function POST(req: Request) {
   });
   emitCrmEvent('marginApproval:updated', { id: a.id });
   await notify({
-    userIds: (await marginApproverIdsFor(level, { cabang: p.cabang, reg: p.reg ?? null })).filter((id) => id !== user.id),
+    userIds: (await marginApproverIdsFor(level, { cabang: p.cabang, reg: p.reg ?? null, unitUsaha: p.unitUsaha })).filter((id) => id !== user.id),
     type: 'margin_request',
     entity: 'prospect',
     entityId: prospectId,
-    title: `Persetujuan diskon FUP A (${who}): ${p.customer}`,
-    message: `${user.name}${nomor ? ` · ${nomor}` : ''} · harga PO ${status.below} item diskon di atas ${rules.discSe}% dari harga jual Purchasing / saran stok (terbesar ${status.maxDiscount != null ? status.maxDiscount.toLocaleString('id-ID') : '-'}%${status.overVp ? `, melewati batas VP ${rules.discVp}%` : ''}). Alasan: ${alasan}`.slice(0, 300),
+    title: `Persetujuan harga FUP A (${who}): ${p.customer}`,
+    message: `${user.name}${nomor ? ` · ${nomor}` : ''} · harga PO ${status.below} item margin di bawah ${rules.marginSe}%${Number.isFinite(lowest) ? ` (terendah ${lowest.toLocaleString('id-ID')}%)` : ''}${status.rugi ? ', di bawah HPP' : ''}. Alasan: ${alasan}`.slice(0, 300),
   });
-  await logActivity({ user, action: 'create', entity: 'fupa', entityId: fupaId || prospectId, summary: `Mengajukan persetujuan diskon ${who} untuk FUP A ${nomor || ''} ${p.customer} (${status.below} item diskon di atas ${rules.discSe}%, terbesar ${status.maxDiscount ?? '-'}%)`.replace(/\s+/g, ' ') });
+  await logActivity({ user, action: 'create', entity: 'fupa', entityId: fupaId || prospectId, summary: `Mengajukan persetujuan harga ${who} untuk FUP A ${nomor || ''} ${p.customer} (${status.below} item margin di bawah ${rules.marginSe}%)`.replace(/\s+/g, ' ') });
   return NextResponse.json(await fupaDiscountStatus(user, prospectId));
 }

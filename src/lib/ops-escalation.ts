@@ -56,11 +56,11 @@ export async function sweepOpsEscalation(opts: { force?: boolean; today?: string
       let lvl = was;
       if (age > rules.rfqEskalasiHari && was < 2) {
         // Pengingat ke Purchasing yang belum terkirim ikut dikirim bersama eskalasi.
-        if (was < 1) await notify({ userIds: await purchasingUserIds(r.items), type: 'ops_escalated', entity: 'rfq', entityId: r.id, title: `Pengingat: RFQ ${r.noRfq || ''} belum dijawab ${age} hari`, message: `${r.cabang || '-'} · ${r.customer || '-'} · sudah diteruskan ke GM Operation.` });
+        if (was < 1) await notify({ userIds: await purchasingUserIds(r.items, r.unitUsaha), type: 'ops_escalated', entity: 'rfq', entityId: r.id, title: `Pengingat: RFQ ${r.noRfq || ''} belum dijawab ${age} hari`, message: `${r.cabang || '-'} · ${r.customer || '-'} · sudah diteruskan ke GM Operation.` });
         await notify({ userIds: ops, type: 'ops_escalated', entity: 'rfq', entityId: r.id, title: `Eskalasi: RFQ ${r.noRfq || ''} belum dijawab ${age} hari`, message: `${r.cabang || '-'} · ${r.customer || '-'} · batas ${rules.rfqEskalasiHari} hari. Purchasing sudah diingatkan.` });
         lvl = 2;
       } else if (age > rules.rfqIngatHari && was < 1) {
-        await notify({ userIds: await purchasingUserIds(r.items), type: 'ops_escalated', entity: 'rfq', entityId: r.id, title: `Pengingat: RFQ ${r.noRfq || ''} belum dijawab ${age} hari`, message: `${r.cabang || '-'} · ${r.customer || '-'} · target jawab ${rules.rfqTargetHari} hari. Lewat ${rules.rfqEskalasiHari} hari diteruskan ke GM Operation.` });
+        await notify({ userIds: await purchasingUserIds(r.items, r.unitUsaha), type: 'ops_escalated', entity: 'rfq', entityId: r.id, title: `Pengingat: RFQ ${r.noRfq || ''} belum dijawab ${age} hari`, message: `${r.cabang || '-'} · ${r.customer || '-'} · target jawab ${rules.rfqTargetHari} hari. Lewat ${rules.rfqEskalasiHari} hari diteruskan ke GM Operation.` });
         lvl = 1;
       }
       if (lvl) next.rfq[r.id] = lvl;

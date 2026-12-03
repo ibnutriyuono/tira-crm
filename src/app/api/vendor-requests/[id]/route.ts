@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getOpsRules } from '@/lib/ops-escalation';
 import type { Prisma } from '@prisma/client';
 import { logActivity } from '@/lib/activity';
 import { isResponse, requireUser } from '@/lib/api-helpers';
@@ -95,7 +96,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       it.noQuote = false;
       n++;
     }
-    const saved = await prisma.rfq.update({ where: { id: rfq.id }, data: { items: normalizeHppItems(items) as unknown as Prisma.InputJsonValue } });
+    const saved = await prisma.rfq.update({ where: { id: rfq.id }, data: { items: normalizeHppItems(items, (await getOpsRules()).stockMarginPct) as unknown as Prisma.InputJsonValue } });
     // Vendor terpilih untuk RFQ ini.
     await prisma.quotation.updateMany({ where: { rfqId: rfq.id }, data: { isWinner: false } });
     await prisma.quotation.update({ where: { id }, data: { isWinner: true } });

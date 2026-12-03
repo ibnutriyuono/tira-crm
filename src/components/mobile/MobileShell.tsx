@@ -1,5 +1,6 @@
 'use client';
 
+import { canSeeTeamPerf, hasOwnProfile } from '@/lib/user-profile';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api-client';
@@ -55,6 +56,8 @@ export function MobileShell() {
     { label: tr('Kelola Customer'), run: () => openModal('customers'), show: canCust },
     { label: tr('Masalah Pipeline'), run: () => openModal('pipelineIssues') },
     { label: tr('Analisa Eksekutif'), run: () => openModal('gmAnalysis'), show: canAnalisa && me.role !== 'sales' },
+    { label: tr('Profil Saya'), hint: tr('rapor kinerja pribadi'), run: () => { useUiStore.setState({ userProfileId: null, userProfileReturn: null, userProfilePrev: [] }); openModal('userProfile'); }, show: hasOwnProfile(me.role) },
+    { label: tr('Kinerja Tim'), hint: tr('profil Sales, BM & Admin Sales'), run: () => openModal('teamPerf'), show: canSeeTeamPerf(me.role) },
     { label: tr('Akun Saya'), run: () => openModal('account') },
     { label: tr('Tampilan desktop'), hint: tr('tampilan lengkap seperti di komputer'), run: () => setPhonePref('desktop') },
   ];

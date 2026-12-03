@@ -1,4 +1,5 @@
-import { itemsHaveLine } from './doc-lines';
+import { isEstimatorDoc } from './doc-lines';
+import { canSeeUnit } from './units';
 import type { BudgetTarget, Customer, Fupa, Prospect, Rfq, SafeUser, SalesPlan } from './types';
 
 /**
@@ -54,6 +55,8 @@ export function myRegionCabangs(user: SafeUser, prospects: Prospect[]): Set<stri
 
 /** Mirrors prospectScopeWhere(). */
 export function matchesProspectScope(user: SafeUser, p: Prospect): boolean {
+  // Unit usaha (lib/units.ts): GM = TS, Direktur / GM unit = unitnya.
+  if (!canSeeUnit(user, p.unitUsaha)) return false;
   switch (user.role) {
     case 'sales':
       return eq(p.se, user.se || '');
@@ -79,6 +82,9 @@ export function matchesProspectScope(user: SafeUser, p: Prospect): boolean {
  * name or the username so a renamed account keeps sight of its own documents.
  */
 export function matchesDocScope(user: SafeUser, doc: Rfq | Fupa, regionCabangs?: Set<string>): boolean {
+  // Estimator: dokumen unit TAS + dokumen berisi item Line 05 (mirrors docScopeWhere).
+  if (user.role === 'purchasing05') return doc.status !== 'Draft' && isEstimatorDoc(doc);
+  if (!canSeeUnit(user, doc.unitUsaha)) return false;
   switch (user.role) {
     case 'sales':
       return eq(doc.requestedBy, user.name) || eq(doc.requestedBy, user.username);
@@ -92,10 +98,6 @@ export function matchesDocScope(user: SafeUser, doc: Rfq | Fupa, regionCabangs?:
       if (doc.reg != null || !doc.cabang) return false;
       return (regionCabangs ?? new Set<string>()).has(doc.cabang.trim().toLowerCase());
     }
-    // PIC Line 05: only documents holding a Line 05 item (mirrors line05DocIds).
-    // Purchasing hanya menerima dokumen yang sudah "Kirim ke Purchasing" (bukan Draft).
-    case 'purchasing05':
-      return doc.status !== 'Draft' && itemsHaveLine(doc.items);
     case 'purchasing':
       return doc.status !== 'Draft';
     // gm and admin see everything.
@@ -195,5 +197,6 @@ export function matchesCustomerScope(user: SafeUser, customer: Customer, scopeCa
 
 /** Mirrors budgetTargetScopeWhere(). */
 export function matchesBudgetTargetScope(user: SafeUser, target: BudgetTarget, scopeCabangs?: Set<string>): boolean {
+  if (!canSeeUnit(user, target.unitUsaha)) return false;
   return matchesCabangOnlyScope(user, target.cabang, scopeCabangs);
 }

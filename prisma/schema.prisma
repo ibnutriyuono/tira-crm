@@ -77,6 +77,9 @@ model User {
   se           String?
   cabang       String?
   reg          Int?
+  /// Unit usaha pimpinan / purchasing (lib/units.ts): vp+TAS = Direktur TAS,
+  /// gm+AA = GM AA, purchasing+AA = Purchasing Alpha. Kosong = VP Steel / GM TS / Purchasing TS.
+  unitUsaha    String?
   /// Email untuk notifikasi (opsional — kosong = tidak menerima email).
   email        String?
   /// Pengaturan notifikasi email: { modes: { <kategori>: langsung|ringkasan|mati }, jam: "07.00", hari: "kerja"|"semua" }.
@@ -285,6 +288,8 @@ model ActivityTarget {
 // it mirrors the original app's in-record arrays and keeps CRUD to one write.
 model Prospect {
   id                String   @id @default(cuid())
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   reg               Int?
   cabang            String?
   se                String?
@@ -371,6 +376,8 @@ model Rfq {
   customer    String?
   requestedBy String?
   prospectId  String?
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   items       Json
   catatan     String?
   status      String   @default("Draft")
@@ -420,6 +427,8 @@ model Rfq {
 // purchasing sources for every cabang from the same vendor list.
 model Vendor {
   id        String   @id @default(cuid())
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   nama      String
   pic       String?
   wa        String?
@@ -464,6 +473,8 @@ model Vendor {
 // line-item editor serves both documents.
 model Fupa {
   id          String   @id @default(cuid())
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   noFupa      String?
   tglFupa     String?
   sourceRfqId String?
@@ -620,6 +631,8 @@ model BudgetTarget {
   id        String   @id @default(cuid())
   cabang    String
   periode   String
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   amount    Float    @default(0)
   /// Target Gross Margin (%) untuk KPI Scorecard — belum bisa dihitung
   /// otomatis, menunggu integrasi Sage 300, jadi tetap diisi manual.
@@ -634,7 +647,7 @@ model BudgetTarget {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([cabang, periode])
+  @@unique([cabang, periode, unitUsaha])
   @@index([periode])
 }
 
@@ -645,12 +658,14 @@ model SeTarget {
   se        String
   cabang    String
   periode   String
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   amount    Float    @default(0)
   updatedBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([se, periode])
+  @@unique([se, periode, unitUsaha])
   @@index([cabang, periode])
 }
 
@@ -675,11 +690,13 @@ model AnnualTarget {
   id        String   @id @default(cuid())
   cabang    String
   year      String
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   amount    Float    @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([cabang, year])
+  @@unique([cabang, year, unitUsaha])
   @@index([year])
 }
 
@@ -1068,6 +1085,8 @@ model MarginApproval {
   /// FUP A yang diajukan (source = fupa).
   fupaId          String?
   reg             Int?
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   alasan          String?
   /// menunggu | disetujui | ditolak
   status          String    @default("menunggu")
@@ -1112,6 +1131,8 @@ model Campaign {
 model StockItem {
   id          String   @id @default(cuid())
   itemNo      String
+  /// Unit usaha (lib/units.ts): TS | TAS | AA. Data lama = TS.
+  unitUsaha   String   @default("TS")
   line        String?
   description String
   size        String?

@@ -1,4 +1,5 @@
 import { AGING_THRESHOLD_DAYS, STAGE_PROBABILITY } from './constants';
+import { unitOf } from './units';
 import { classify, formatDateID, formatRupiah, normalizeLine, num } from './format';
 import type { BudgetTarget, Prospect, SalesPlan } from './types';
 
@@ -24,14 +25,31 @@ export function daysSince(iso: string): number {
  * `fromPeriode` names the month it was carried from (null = set for this month).
  */
 export function effectiveTarget(targets: BudgetTarget[], cabang: string, periode: string): { amount: number; fromPeriode: string | null } {
+  // Target cabang = jumlah target semua unit usaha (TS + TAS + AA); tiap unit
+  // memakai aturan "bulan tanpa target memakai target terakhir sebelumnya".
   const cb = (cabang || '').trim().toUpperCase();
-  let best: BudgetTarget | null = null;
+  const best = new Map<string, BudgetTarget>();
+  const exact = new Set<string>();
   for (const t of targets) {
     if ((t.cabang || '').trim().toUpperCase() !== cb || !t.periode || t.periode > periode) continue;
-    if (t.periode === periode) return { amount: num(t.amount), fromPeriode: null };
-    if (!best || t.periode > best.periode) best = t;
+    const u = unitOf(t.unitUsaha);
+    if (exact.has(u)) continue;
+    if (t.periode === periode) {
+      best.set(u, t);
+      exact.add(u);
+      continue;
+    }
+    const cur = best.get(u);
+    if (!cur || t.periode > cur.periode) best.set(u, t);
   }
-  return best ? { amount: num(best.amount), fromPeriode: best.periode } : { amount: 0, fromPeriode: null };
+  if (!best.size) return { amount: 0, fromPeriode: null };
+  let amount = 0;
+  let fromPeriode: string | null = null;
+  best.forEach((t, u) => {
+    amount += num(t.amount);
+    if (!exact.has(u) && (!fromPeriode || t.periode > fromPeriode)) fromPeriode = t.periode;
+  });
+  return { amount, fromPeriode };
 }
 
 /** Every "YYYY-MM" from `from` to `to` inclusive (swapped if reversed, max 60). */

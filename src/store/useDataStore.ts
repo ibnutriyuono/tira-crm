@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { unitOf, type CabangUnits } from '@/lib/units';
 import { DEFAULT_OPS_RULES, type OpsRules } from '@/lib/ops-rules';
 import type { Perms } from '@/lib/permissions';
 import type { PipelineIssue } from '@/lib/issues';
@@ -32,6 +33,9 @@ interface DataState {
   /** Batas waktu & margin Operation (lib/ops-rules.ts). */
   opsRules: OpsRules;
   setOpsRules: (r: OpsRules) => void;
+  /** Unit usaha yang dijual tiap cabang (lib/units.ts; kosong = semua). */
+  cabangUnits: CabangUnits;
+  setCabangUnits: (m: CabangUnits) => void;
   /** Key Account groups (lib/kam.ts). */
   customerGroups: CustomerGroup[];
   /** Masalah pipeline yang terlihat user (lib/issues.ts). */
@@ -100,6 +104,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   users: [],
   purchasingContact: { wa: '', email: '' },
   opsRules: DEFAULT_OPS_RULES,
+  cabangUnits: {},
   customerGroups: [],
   issues: [],
   loaded: false,
@@ -153,6 +158,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       notifications: data.notifications ?? [],
       purchasingContact: data.purchasingContact,
       opsRules: data.opsRules ?? DEFAULT_OPS_RULES,
+      cabangUnits: data.cabangUnits ?? {},
       customerGroups: data.customerGroups ?? [],
       issues: data.issues ?? [],
       loaded: true,
@@ -229,7 +235,7 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   upsertAnnualTarget: (a) =>
     set((s) => {
-      const idx = s.annualTargets.findIndex((x) => x.cabang === a.cabang && x.year === a.year);
+      const idx = s.annualTargets.findIndex((x) => x.cabang === a.cabang && x.year === a.year && unitOf(x.unitUsaha) === unitOf(a.unitUsaha));
       if (idx === -1) return { annualTargets: [...s.annualTargets, a] };
       const next = s.annualTargets.slice();
       next[idx] = a;
@@ -243,7 +249,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       if (!list.length) return {};
       const next = s.seTargets.slice();
       list.forEach((t) => {
-        const idx = next.findIndex((x) => x.id === t.id || (x.se === t.se && x.periode === t.periode));
+        const idx = next.findIndex((x) => x.id === t.id || (x.se === t.se && x.periode === t.periode && unitOf(x.unitUsaha) === unitOf(t.unitUsaha)));
         if (idx === -1) next.push(t);
         else next[idx] = t;
       });
@@ -254,7 +260,7 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   upsertBudgetTarget: (b) =>
     set((s) => {
-      const idx = s.budgetTargets.findIndex((x) => x.cabang === b.cabang && x.periode === b.periode);
+      const idx = s.budgetTargets.findIndex((x) => x.cabang === b.cabang && x.periode === b.periode && unitOf(x.unitUsaha) === unitOf(b.unitUsaha));
       if (idx === -1) return { budgetTargets: [...s.budgetTargets, b] };
       const next = s.budgetTargets.slice();
       next[idx] = b;
@@ -316,6 +322,7 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   setPurchasingContact: (c) => set({ purchasingContact: c }),
   setOpsRules: (r) => set({ opsRules: r }),
+  setCabangUnits: (m) => set({ cabangUnits: m }),
 
   refetchProspects: async () => {
     const res = await fetch('/api/prospects');

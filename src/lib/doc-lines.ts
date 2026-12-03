@@ -1,4 +1,5 @@
 import { normalizeLine } from './format';
+import { unitOf, userUnits } from './units';
 
 /**
  * Line 05 = barang fabrikasi. RFQ / FUP A yang berisi minimal satu item
@@ -17,6 +18,24 @@ export function itemsHaveLine(items: unknown, line: string = LINE_FABRIKASI): bo
       .split(/\s*,\s*/)
       .includes(line);
   });
+}
+
+/**
+ * Dokumen untuk Estimator (dulu PIC Line 05): semua RFQ / FUP A unit Tira
+ * Andalan Steel (TAS), plus dokumen unit lain yang berisi item Line 05.
+ */
+export function isEstimatorDoc(doc: { items?: unknown; unitUsaha?: string | null } | null | undefined): boolean {
+  return !!doc && (unitOf(doc.unitUsaha) === 'TAS' || itemsHaveLine(doc.items));
+}
+
+/**
+ * Boleh melihat / mengerjakan satu RFQ / FUP A menurut unit: Estimator hanya
+ * dokumennya (isEstimatorDoc), role lain hanya unit yang dicakupnya.
+ */
+export function docAllowedFor(user: { role: string; unitUsaha?: string | null }, doc: { items?: unknown; unitUsaha?: string | null } | null | undefined): boolean {
+  if (!doc) return false;
+  if (user.role === 'purchasing05') return isEstimatorDoc(doc);
+  return userUnits(user).includes(unitOf(doc.unitUsaha));
 }
 
 /** Purchasing staff, including the PIC Line 05 (client-side twin of auth.ts#isPurchasingRole). */

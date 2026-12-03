@@ -12,7 +12,7 @@ import { AUDIT_META, ORIGIN_LABEL, auditUsers, loginBucket, originOf, type Audit
 import { cabangKey } from '@/lib/constants';
 import { formatDateID } from '@/lib/format';
 
-const ROLE_NAME: Record<string, string> = { admin: 'Admin', vp: 'VP', gm: 'GM', gmops: 'GM Operation', marketing: 'Product & Marketing', rm: 'RM', bm: 'BM', salesadmin: 'Admin Sales', sales: 'Sales', purchasing: 'Purchasing', purchasing05: 'PIC Line 05' };
+const ROLE_NAME: Record<string, string> = { admin: 'Admin', vp: 'VP', gm: 'GM', gmops: 'GM Operation', marketing: 'Product & Marketing', rm: 'RM', bm: 'BM', salesadmin: 'Admin Sales', sales: 'Sales', purchasing: 'Purchasing', purchasing05: 'Estimator' };
 const ROLE_ORDER = ['admin', 'vp', 'gmops', 'gm', 'rm', 'bm', 'salesadmin', 'sales', 'marketing', 'purchasing', 'purchasing05'];
 const LEVEL_BADGE = { merah: 'rust', kuning: 'amber', info: 'slate' } as const;
 function ago(iso: string | null | undefined): string {
@@ -20,18 +20,18 @@ function ago(iso: string | null | undefined): string {
   const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
   return d <= 0 ? 'hari ini' : d === 1 ? 'kemarin' : d < 60 ? `${d} hari lalu` : formatDateID(iso.slice(0, 10));
 }
-const ROLE_META: Record<string, (u: { reg: number | null; cabang: string | null; se: string | null }) => { label: string; color: string }> = {
+const ROLE_META: Record<string, (u: { reg: number | null; cabang: string | null; se: string | null; unitUsaha?: string | null }) => { label: string; color: string }> = {
   admin: () => ({ label: 'Admin', color: 'amber' }),
-  vp: () => ({ label: 'VP', color: 'rust' }),
-  gm: () => ({ label: 'GM', color: 'rust' }),
+  vp: (u) => ({ label: u.unitUsaha ? `Direktur ${u.unitUsaha}` : 'VP Steel', color: 'rust' }),
+  gm: (u) => ({ label: u.unitUsaha && u.unitUsaha !== 'TS' ? `GM ${u.unitUsaha}` : 'GM', color: 'rust' }),
   gmops: () => ({ label: 'GM Operation', color: 'rust' }),
   marketing: () => ({ label: 'Product & Marketing', color: 'violet' }),
   rm: (u) => ({ label: `RM · Regional ${u.reg ?? '-'}`, color: 'steel' }),
   bm: (u) => ({ label: `BM · ${u.cabang || '-'}`, color: 'green' }),
   salesadmin: (u) => ({ label: `Admin Sales · ${u.cabang || '-'}`, color: 'violet' }),
   sales: (u) => ({ label: `Sales · ${u.se || '-'}`, color: 'slate' }),
-  purchasing: () => ({ label: 'Purchasing', color: 'steel' }),
-  purchasing05: () => ({ label: 'PIC Line 05', color: 'steel' }),
+  purchasing: (u) => ({ label: u.unitUsaha === 'AA' ? 'Purchasing AA' : 'Purchasing', color: 'steel' }),
+  purchasing05: () => ({ label: 'Estimator', color: 'steel' }),
 };
 
 export function UsersModal() {

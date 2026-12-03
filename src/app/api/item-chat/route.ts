@@ -122,7 +122,7 @@ export async function POST(req: Request) {
     if (parent) {
       const noDoc = (entity === 'rfq' ? (parent as { noRfq: string | null }).noRfq : (parent as { noFupa: string | null }).noFupa) || '(tanpa nomor)';
       const preview = text.length > 60 ? `${text.slice(0, 60)}…` : text;
-      const recipients = new Set([...(await purchasingUserIds(parent.items)), ...(await requesterUserIds(parent.requestedBy))]);
+      const recipients = new Set([...(await purchasingUserIds(parent.items, parent.unitUsaha)), ...(await requesterUserIds(parent.requestedBy))]);
       recipients.delete(user.id);
       await notify({
         userIds: Array.from(recipients),

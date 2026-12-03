@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isResponse, requireUser } from '@/lib/api-helpers';
-import { itemsHaveLine } from '@/lib/doc-lines';
+import { docAllowedFor } from '@/lib/doc-lines';
 import { prisma } from '@/lib/prisma';
 import { buildRfqQcd } from '@/lib/qcd-rfq';
 import { periodeList } from '@/lib/reports';
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   let rfqs = (await prisma.rfq.findMany({ where: { prospectId: { not: null }, cancelledAt: null } })) as unknown as Rfq[];
-  if (user.role === 'purchasing05') rfqs = rfqs.filter((r) => itemsHaveLine(r.items));
+  rfqs = rfqs.filter((r) => docAllowedFor(user, r));
   const prospects = (await prisma.prospect.findMany({ where: { id: { in: rfqs.map((r) => r.prospectId as string) }, status: { in: [4, 5, 6] } } })) as unknown as Prospect[];
   return NextResponse.json({ data: buildRfqQcd(prospects, rfqs, months, trend) });
 }

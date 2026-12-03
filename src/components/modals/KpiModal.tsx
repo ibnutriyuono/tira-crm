@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { unitOf } from '@/lib/units';
 import { Modal } from '../Modal';
 import { CABANG_LIST } from '@/lib/constants';
 import { formatRupiah } from '@/lib/format';
@@ -127,7 +128,7 @@ export function KpiModal() {
   // stored as a 0..1 decimal, shown/edited here as a plain percent number.
   useEffect(() => {
     if (cabangList.length !== 1) return;
-    const bt = budgetTargets.find((b) => b.cabang.toUpperCase() === cabangList[0] && b.periode === `${year}-${gmMonth}`);
+    const bt = budgetTargets.find((b) => b.cabang.toUpperCase() === cabangList[0] && b.periode === `${year}-${gmMonth}` && unitOf(b.unitUsaha) === 'TS');
     setGmTargetPct(bt?.grossMarginTarget != null ? String(Math.round(bt.grossMarginTarget * 1000) / 10) : '');
     setGmResultPct(bt?.grossMarginResult != null ? String(Math.round(bt.grossMarginResult * 1000) / 10) : '');
   }, [cabangList, budgetTargets, year, gmMonth]);

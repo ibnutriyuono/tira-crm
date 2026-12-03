@@ -82,7 +82,7 @@ export async function POST(req: Request) {
     for (const r of rows) {
       if (!r.itemId || !ids.has(r.itemId)) continue;
       if (user.role === 'purchasing05' && !String(r.line || '').split(/\s*,\s*/).includes(LINE_FABRIKASI)) {
-        return NextResponse.json({ error: 'PIC Line 05 hanya mengisi item Line 05.' }, { status: 403 });
+        return NextResponse.json({ error: 'Estimator hanya mengisi item Line 05.' }, { status: 403 });
       }
       const st = itemStock(r, p.kondisiStock);
       if (etaIn !== undefined && st.eta && etaIn !== st.eta && (etaIn === '' || etaIn > st.eta) && note.length < 3) {

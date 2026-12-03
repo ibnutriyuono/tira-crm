@@ -1,6 +1,7 @@
 'use client';
 
 import { promptItemFlow } from '@/lib/item-flow-prompt';
+import { UNITS, UNIT_META, unitOf, unitsForCabang, userUnits } from '@/lib/units';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../Modal';
 import { CustomerNameInput } from '../CustomerNameInput';
@@ -81,6 +82,8 @@ export function ProspectFormModal() {
   }, [locks.reg, currentUser, records]);
 
   const [reg, setReg] = useState('1');
+  // Unit usaha (TS / TAS / AA) — dipilih dulu saat membuat prospek (lib/units.ts).
+  const [unitUsaha, setUnitUsaha] = useState('');
   const [cabang, setCabang] = useState('');
   const [se, setSe] = useState('');
   const [status, setStatus] = useState('0');
@@ -148,6 +151,7 @@ export function ProspectFormModal() {
     setFuDate(editing?.followUpAt && editing.followUpAt >= jakartaDate() ? editing.followUpAt : '');
     if (editing) {
       setReg(String(editing.reg ?? 1));
+      setUnitUsaha(editing.unitUsaha || 'TS');
       setCabang(editing.cabang || '');
       setSe(editing.se || '');
       setStatus(String(num(editing.status)));
@@ -186,6 +190,7 @@ export function ProspectFormModal() {
       });
     } else {
       setReg(lockedReg ?? '1');
+      setUnitUsaha('');
       setCabang(locks.cabang ? currentUser?.cabang || '' : '');
       // Default: kode SE akun yang login (Sales selalu; BM / lainnya bila punya kode SE).
       setSe((currentUser?.se || '').trim().toUpperCase());
@@ -208,6 +213,15 @@ export function ProspectFormModal() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, editId]);
+
+  // Unit yang boleh dipilih: dicakup akun (GM = TS, Direktur = unitnya) dan dijual cabang ini.
+  const cabangUnits = useDataStore((s) => s.cabangUnits);
+  const unitOptions = useMemo(() => {
+    const mine = userUnits(currentUser);
+    return unitsForCabang(cabangUnits, cabang).filter((u) => mine.includes(u));
+  }, [currentUser, cabangUnits, cabang]);
+  // Hanya satu pilihan → langsung terpilih.
+  const unitChoice = unitUsaha || (unitOptions.length === 1 ? unitOptions[0] : '');
 
   // Daftar Sales (akun dengan kode SE) untuk dropdown; disaring ke cabang yang dipilih.
   const roster = useRoster();
@@ -320,6 +334,11 @@ export function ProspectFormModal() {
         return;
       }
     }
+    if (!unitChoice) {
+      document.querySelector('.pf-unit')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      toast('Pilih unit usaha dulu: Tira Steel, Tira Andalan Steel, atau Alpha Austenite', 'error');
+      return;
+    }
     if (Number(status) === 6) {
       const ld = tglLose || jakartaDate();
       const loseErr = ld !== editing?.tglLose ? loseDateProblem(ld, tglPenawaran) : null;
@@ -352,6 +371,7 @@ export function ProspectFormModal() {
       ...(dup.length ? { dupAck: true } : {}),
       ...(fuNeeded ? { followUpAt: fuDate, followUpNote: fuNote.trim() } : {}),
       reg: Number(reg),
+      unitUsaha: unitChoice,
       cabang,
       se,
       customer: trimmedCustomer,
@@ -442,6 +462,26 @@ export function ProspectFormModal() {
         />
       )}
       <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <fieldset className="pf-unit">
+        <legend>
+          {tr('Unit usaha')} <span style={{ color: 'var(--rust-500)' }}>*</span> <span className="pf-unit-note">{tr('— menentukan produk, kop surat, dan siapa yang menyetujui')}</span>
+        </legend>
+        <div className="pf-unit-grid">
+          {UNITS.map((u) => {
+            const ok = unitOptions.includes(u) || u === unitChoice;
+            return (
+              <label key={u} className={`pf-unit-card${unitChoice === u ? ' on' : ''}${ok ? '' : ' off'}`} style={{ ['--u' as string]: UNIT_META[u].color }}>
+                <input type="radio" name="pf-unit" value={u} checked={unitChoice === u} disabled={!ok} onChange={() => setUnitUsaha(u)} />
+                <span>
+                  <span className="pf-unit-tag">{u}</span> <b>{UNIT_META[u].name}</b>
+                  <span className="pf-unit-sub">{UNIT_META[u].produk}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {editing && unitChoice !== unitOf(editing.unitUsaha) && <div className="field-note">{tr('Unit berubah: RFQ / FUP A prospek ini ikut pindah ke unit baru.')}</div>}
+      </fieldset>
       <div className="form-grid">
         <div>
           <label>{tr("Regional")}</label>

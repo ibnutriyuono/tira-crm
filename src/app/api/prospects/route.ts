@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { resolveProspectUnit } from '@/lib/units-server';
 import { loseDateProblem, resolveTglLose } from '@/lib/lose-date';
 import { ensureCustomerFromProspect } from '@/lib/customer-sync';
 import { prospectScopeWhere } from '@/lib/auth';
@@ -60,9 +61,13 @@ export async function POST(req: Request) {
   // Locked scope fields come from the account, not the request — see
   // api-helpers.ts#prospectScopeLocks.
   const { reg, cabang, se } = await resolveProspectScope(user, body);
+  // Unit usaha (TS / TAS / AA) dipilih sales saat membuat prospek.
+  const ru = await resolveProspectUnit(user, body?.unitUsaha, cabang);
+  if ('error' in ru) return NextResponse.json({ error: ru.error }, { status: 400 });
 
   const prospect = await prisma.prospect.create({
     data: {
+      unitUsaha: ru.unit,
       reg,
       cabang,
       se,

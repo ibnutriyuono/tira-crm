@@ -4,7 +4,7 @@ import { cabangRegMap } from './auth';
 import { getProspectMaterials, num } from './format';
 import { flowItems, idxKey, itemLabel } from './item-flow';
 import { getOpsRules } from './ops-escalation';
-import { levelRank, marginRank, requiredLevel, type MarginLevel } from './margin-tier';
+import { canApproveUnit, levelForDisc, levelRank, marginRank, type MarginLevel } from './margin-tier';
 import { marginApproversFor, canDecideMargin } from './margin-server';
 import { isOpsLead, isGmLevel } from './roles';
 import { branchUserIds, notify, opsLeadIds, purchasingUserIds, seUserIds } from './notify';
@@ -245,11 +245,15 @@ export async function logKontrak(kontrakId: string, aksi: string, ket: string | 
 
 // ── persetujuan ───────────────────────────────────────────────────────────
 
-/** Persetujuan yang dibutuhkan kontrak (diskon menurut aturan Surat Penawaran + pasokan material baru). */
+/**
+ * Persetujuan yang dibutuhkan kontrak (aturan margin Surat Penawaran + pasokan
+ * material baru). Kontrak tanpa HPP: margin dihitung dari diskon terhadap harga
+ * acuan (lib/margin-tier.ts marginFromDisc). Kontrak Harga = unit Tira Steel.
+ */
 export async function neededApprovals(k: Pick<Kontrak, 'jenis' | 'items'>): Promise<{ maxDisc: number | null; level: MarginLevel | null; butuhPasokan: boolean; missing: string[] }> {
   const rules = await getOpsRules();
   const maxDisc = kontrakMaxDisc(k);
-  const level = maxDisc != null && maxDisc > rules.discSe + 1e-9 ? requiredLevel(maxDisc, rules) : null;
+  const level = levelForDisc(maxDisc, rules);
   return { maxDisc, level, butuhPasokan: k.items.some((i) => i.materialBaru), missing: missingAcuan(k) };
 }
 
@@ -267,7 +271,7 @@ export async function approverIds(k: Pick<Kontrak, 'cabang' | 'reg'>, a: Kontrak
 /** Pengaju dengan wewenang cukup tidak perlu menunggu persetujuannya sendiri. */
 export function selfApproves(user: SafeUser, a: KontrakApproval): boolean {
   if (a.jenis === 'pasokan') return isOpsLead(user.role) || user.role === 'admin';
-  return marginRank(user.role) >= levelRank(a.level as MarginLevel);
+  return marginRank(user.role, user.unitUsaha) >= levelRank(a.level as MarginLevel) && canApproveUnit(user, 'TS');
 }
 
 // ── realisasi ─────────────────────────────────────────────────────────────

@@ -1,4 +1,5 @@
 import { docForRole } from '@/lib/rfq-price';
+import { unitOf } from '@/lib/units';
 import { nextFupaNo } from '@/lib/fupa-number';
 import { normalizeItemLines } from '@/lib/format';
 import type { Prisma } from '@prisma/client';
@@ -36,9 +37,12 @@ export async function POST(req: Request) {
 
   // Region is denormalized the same way as on Rfq — prefer the source RFQ's,
   // then the prospect's, then the acting user's.
+  const pUnit = prospectId ? await prisma.prospect.findUnique({ where: { id: String(prospectId) }, select: { reg: true, unitUsaha: true } }) : null;
+  // Unit usaha ikut prospek / RFQ asalnya.
+  const unitUsaha = pUnit?.unitUsaha || sourceRfq?.unitUsaha || unitOf(body?.unitUsaha);
   let reg: number | null = sourceRfq?.reg ?? null;
   if (reg == null && prospectId) {
-    reg = (await prisma.prospect.findUnique({ where: { id: prospectId }, select: { reg: true } }))?.reg ?? null;
+    reg = pUnit?.reg ?? null;
   }
   const cabangKey = String(body?.cabang || sourceRfq?.cabang || '').trim().toUpperCase();
   if (reg == null && cabangKey) reg = (await cabangRegMap())[cabangKey] ?? null;
@@ -56,6 +60,7 @@ export async function POST(req: Request) {
       noFupa: String(body?.noFupa || '').trim() || (await nextFupaNo(String(body?.cabang || sourceRfq?.cabang || ''), String(body?.tglFupa || ''))),
       tglFupa: String(body?.tglFupa || ''),
       sourceRfqId,
+      unitUsaha,
       sourceNoRfq: String(body?.sourceNoRfq || sourceRfq?.noRfq || ''),
       cabang: String(body?.cabang || sourceRfq?.cabang || ''),
       reg,
@@ -86,7 +91,7 @@ export async function POST(req: Request) {
   if (fupa.status === 'Terkirim') {
     await notifyFupaSubmitted(user, fupa);
     await notify({
-      userIds: await purchasingUserIds(fupa.items),
+      userIds: await purchasingUserIds(fupa.items, fupa.unitUsaha),
       type: 'fupa_new',
       entity: 'fupa',
       entityId: fupa.id,

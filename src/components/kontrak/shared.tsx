@@ -2,7 +2,7 @@
 
 import { formatDateID, formatRupiah } from '@/lib/format';
 import { STATE_META, fmtQty, type Kontrak, type KontrakState } from '@/lib/kontrak';
-import { MARGIN_LEVEL_LABEL, asLevel } from '@/lib/margin-tier';
+import { asLevel, marginLevelLabel } from '@/lib/margin-tier';
 import { useT } from '@/store/useLangStore';
 
 export function StateBadge({ state }: { state: KontrakState }) {
@@ -30,7 +30,7 @@ export function totals(k: Kontrak) {
 export function levelLabel(level: string | null | undefined): string {
   if (!level) return 'tanpa persetujuan';
   if (level === 'gmops') return 'GM Operation';
-  return MARGIN_LEVEL_LABEL[asLevel(level)];
+  return marginLevelLabel(asLevel(level), 'TS');
 }
 
 /** Bar progres dengan penanda posisi waktu. */

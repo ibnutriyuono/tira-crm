@@ -1,4 +1,5 @@
 import { classify, num } from './format';
+import { unitOf } from './units';
 import { effectiveTarget } from './reports';
 import type { BudgetTarget, Prospect } from './types';
 import { omzetPeriode } from './faktur';
@@ -165,11 +166,11 @@ export function buildKpiScorecard(prospects: Prospect[], budgetTargets: BudgetTa
     // Result is the YTD average of every month 1..m that actually has a
     // value entered, mirroring the source's own AVERAGE() formula rather
     // than summing a percentage (which would be meaningless).
-    const gmBudgetEntry = budgetTargets.find((bt) => bt.periode === periodeOf(year, m) && inCabangList(bt.cabang, cabangList));
+    const gmBudgetEntry = budgetTargets.find((bt) => bt.periode === periodeOf(year, m) && inCabangList(bt.cabang, cabangList) && unitOf(bt.unitUsaha) === 'TS');
     const gmBudget = gmBudgetEntry?.grossMarginTarget ?? null;
     const gmResultsSoFar: number[] = [];
     for (let k = 1; k <= m; k++) {
-      const entry = budgetTargets.find((bt) => bt.periode === periodeOf(year, k) && inCabangList(bt.cabang, cabangList));
+      const entry = budgetTargets.find((bt) => bt.periode === periodeOf(year, k) && inCabangList(bt.cabang, cabangList) && unitOf(bt.unitUsaha) === 'TS');
       if (entry?.grossMarginResult != null) gmResultsSoFar.push(entry.grossMarginResult);
     }
     const gmResult = gmResultsSoFar.length > 0 ? gmResultsSoFar.reduce((s, v) => s + v, 0) / gmResultsSoFar.length : null;

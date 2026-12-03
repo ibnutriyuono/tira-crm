@@ -72,7 +72,7 @@ export function actualMargin(it: Partial<RfqItem & RfqHppFields>): number | null
  * Bersihkan isian HPP dari body jawaban (server). Item ber-HPP: harga jual
  * dihitung ulang di server (mata uang IDR) supaya tidak bisa dipalsukan.
  */
-export function normalizeHppItems(items: RfqItem[]): RfqItem[] {
+export function normalizeHppItems(items: RfqItem[], defaultMargin = 0): RfqItem[] {
   return items.map((raw) => {
     const it = { ...(raw as RfqItem & RfqHppFields) };
     if (!(n(it.hpp) > 0) || it.noQuote) {
@@ -85,7 +85,9 @@ export function normalizeHppItems(items: RfqItem[]): RfqItem[] {
     it.hpp = n(it.hpp);
     it.hppCur = String(it.hppCur || 'IDR').toUpperCase().slice(0, 5);
     it.kurs = it.hppCur === 'IDR' ? 1 : n(it.kurs);
-    it.margin = Math.max(-100, Math.min(95, n(it.margin)));
+    // Margin kosong = margin harga patokan (Pengaturan: default 35%).
+    const rawM = (it as { margin?: unknown }).margin;
+    it.margin = Math.max(-100, Math.min(95, rawM === undefined || rawM === null || rawM === '' ? defaultMargin : n(rawM)));
     if (it.hppCur !== 'IDR' && !(it.kurs > 0)) {
       // Tanpa kurs harga jual tidak bisa dihitung — biarkan harga yang diketik.
       return it;

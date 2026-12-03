@@ -7,7 +7,7 @@ import { emitCrmEvent } from '@/lib/socket';
 import { guard } from '@/lib/permissions-server';
 import { PURCH_ISSUE_CATS, SARAN_META, issueCatLabel, issueInputError, urgensiLabel, type PipelineIssue } from '@/lib/issues';
 import { isPurchasingRole } from '@/lib/auth';
-import { itemsHaveLine } from '@/lib/doc-lines';
+import { docAllowedFor, itemsHaveLine } from '@/lib/doc-lines';
 import type { SafeUser } from '@/lib/types';
 import { announceApproval, bmsOf, canPropose, canReport, cleanPjIds, existingUserIds, issueScopeWhere, issueSnapshot, makeApproval, notifyIssue, pjText, postSystemMessage, salesOf } from '@/lib/issues-server';
 import { approvalInputError, cleanApprovalInput, type IssueApproval } from '@/lib/issue-approval';
@@ -154,7 +154,7 @@ async function purchReport(user: SafeUser, b: Record<string, unknown>) {
   if (b.rfqId) {
     const d = await prisma.rfq.findUnique({ where: { id: String(b.rfqId) } });
     if (!d) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
-    if (user.role === 'purchasing05' && !itemsHaveLine(d.items)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
+    if (!docAllowedFor(user, d)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
     docJenis = 'rfq';
     docId = d.id;
     noDoc = d.noRfq || 'RFQ';
@@ -164,7 +164,7 @@ async function purchReport(user: SafeUser, b: Record<string, unknown>) {
   } else if (b.fupaId) {
     const d = await prisma.fupa.findUnique({ where: { id: String(b.fupaId) } });
     if (!d) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
-    if (user.role === 'purchasing05' && !itemsHaveLine(d.items)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
+    if (!docAllowedFor(user, d)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
     docJenis = 'fupa';
     docId = d.id;
     noDoc = d.noFupa || 'FUP A';

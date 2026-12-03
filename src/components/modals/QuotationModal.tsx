@@ -52,11 +52,13 @@ const JABATAN: Record<string, string> = { sales: 'Sales Engineer', bm: 'Branch M
 // Pilihan tampilan, kop, kota & telepon penanda tangan diingat per browser.
 interface MarginInfo {
   needs: boolean;
-  /** Batas diskon Sales (SE) tanpa persetujuan (%). */
-  discSe: number;
-  discVp: number;
+  /** Margin minimum Sales (SE) tanpa persetujuan (%) — lib/margin-tier.ts. */
+  marginSe: number;
   maxDiscount: number | null;
-  overVp: boolean;
+  /** Ada item di bawah HPP (perlu VP Steel). */
+  rugi?: boolean;
+  /** Margin item terendah — hanya untuk role yang boleh melihat persen margin. */
+  lowestMargin?: number | null;
   below: number;
   checked: number;
   lines: { idx: number; checked: boolean; below: boolean; ref?: number | null; refSrc?: 'rfq' | 'stok'; discount?: number | null; margin?: number | null }[];
@@ -343,7 +345,7 @@ export function QuotationModal() {
       setMargin(r);
       if (r.needs) {
         setTab('isi');
-        toast(r.approval?.status === 'menunggu' ? `${tr('Menunggu persetujuan')} ${r.levelLabel || 'VP'} ${tr('untuk harga ini')}` : `${tr('Diskon di atas')} ${r.discSe}% — ${tr('ajukan persetujuan')} ${r.levelLabel || 'VP'} ${tr('dulu')}`, 'error');
+        toast(r.approval?.status === 'menunggu' ? `${tr('Menunggu persetujuan')} ${r.levelLabel || 'VP'} ${tr('untuk harga ini')}` : `${tr('Harga di bawah batas Sales')} — ${tr('ajukan persetujuan')} ${r.levelLabel || 'VP'} ${tr('dulu')}`, 'error');
         return false;
       }
       return true;
@@ -644,10 +646,10 @@ export function QuotationModal() {
             {margin.needs
               ? margin.approval?.status === 'menunggu'
                 ? `⏳ ${tr('Menunggu persetujuan')} ${margin.levelLabel || 'VP'}`
-                : `⚠ ${margin.below} ${tr('item diskon di atas')} ${margin.discSe}% ${tr('dari harga jual Purchasing / saran stok')}${margin.maxDiscount != null ? ` (${tr('terbesar')} ${pct1(margin.maxDiscount)})` : ''}`
-              : `✓ ${tr('Diskon di atas batas sudah disetujui')}${margin.approval?.decidedByName ? ` — ${margin.approval.decidedByName}` : ''}`}
+                : `⚠ ${margin.below} ${tr('item di bawah batas harga Sales')}${margin.lowestMargin != null ? ` (${tr('margin terendah')} ${pct1(margin.lowestMargin)})` : margin.maxDiscount != null ? ` (${tr('diskon terbesar dari harga patokan')} ${pct1(margin.maxDiscount)})` : ''}`
+              : `✓ ${tr('Harga di bawah batas sudah disetujui')}${margin.approval?.decidedByName ? ` — ${margin.approval.decidedByName}` : ''}`}
           </b>
-          {margin.needs && margin.overVp && <span>{tr('Diskon melewati batas VP')} {margin.discVp}% — {tr('tetap diajukan ke VP sebagai pengecualian.')}</span>}
+          {margin.needs && margin.rugi && <span>{tr('Ada item di bawah HPP — perlu persetujuan VP Steel.')}</span>}
           {margin.needs && margin.approval?.status === 'ditolak' && (
             <span>
               {tr('Pengajuan sebelumnya ditolak')}
@@ -657,7 +659,7 @@ export function QuotationModal() {
           )}
           {margin.needs && margin.approval?.status !== 'menunggu' && (
             <>
-              <span>{tr('Surat belum bisa diunduh atau dikirim. Kurangi diskon item yang ditandai, atau ajukan persetujuan')} <b>{margin.levelLabel || 'VP'}</b>.</span>
+              <span>{tr('Surat belum bisa diunduh atau dikirim. Naikkan harga item yang ditandai, atau ajukan persetujuan')} <b>{margin.levelLabel || 'VP'}</b>.</span>
               <span className="qm-margin-act">
                 <input type="text" value={marginAlasan} placeholder={tr('Alasan (mis. customer strategis, harga kompetitor)')} onChange={(e) => setMarginAlasan(e.target.value)} />
                 <button type="button" className="btn btn-primary btn-sm" disabled={marginBusy || marginAlasan.trim().length < 5} onClick={ajukanMargin}>
@@ -762,7 +764,7 @@ export function QuotationModal() {
               const perKg = it.beratPc > 0 && it.hargaKg > 0;
               const ml = margin?.lines.find((l) => l.idx === idx);
               return (
-                <div className={`qitem-row${ml?.below ? ' qm-low' : ''}`} key={idx} title={ml?.checked && ml.discount != null ? `${ml.refSrc === 'stok' ? tr('Saran harga stok') : tr('Harga jual Purchasing')} Rp ${(ml.ref || 0).toLocaleString('id-ID')} · ${ml.discount > 0 ? `${tr('diskon')} ${pct1(ml.discount)}` : tr('tanpa diskon')}${ml.below ? ` — ${tr('di atas batas')} ${margin?.discSe}%` : ''}${ml.margin != null ? ` · ${tr('margin')} ${pct1(ml.margin)}` : ''}` : undefined}>
+                <div className={`qitem-row${ml?.below ? ' qm-low' : ''}`} key={idx} title={ml?.checked && ml.discount != null ? `${ml.refSrc === 'stok' ? tr('Harga patokan stok') : tr('Harga jual Purchasing')} Rp ${(ml.ref || 0).toLocaleString('id-ID')} · ${ml.discount > 0 ? `${tr('diskon')} ${pct1(ml.discount)}` : tr('tanpa diskon')}${ml.below ? ` — ${tr('di bawah batas Sales')}` : ''}${ml.margin != null ? ` · ${tr('margin')} ${pct1(ml.margin)}` : ''}` : undefined}>
                   <input type="text" aria-label={tr("Line")} placeholder={tr("Line")} value={it.line} onChange={(e) => setItem(idx, { line: e.target.value })} />
                   <input type="text" aria-label={tr("Uraian material")} placeholder={tr("Uraian material")} value={it.uraian} onChange={(e) => setItem(idx, { uraian: e.target.value })} />
                   <input type="number" aria-label={tr("Qty")} min={0} step="any" value={it.qty} onChange={(e) => setItem(idx, { qty: num(e.target.value) })} />

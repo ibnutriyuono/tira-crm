@@ -71,13 +71,13 @@ export function MarginApprovalsModal() {
   const list = tab === 'menunggu' ? [...mine, ...wait.filter((a) => !a.canDecide)] : (rows || []).filter((a) => a.status !== 'menunggu');
 
   return (
-    <Modal show={show} onClose={closeModal} title={tr('Persetujuan Diskon')} xwide footer={<button type="button" className="btn btn-outline" onClick={closeModal}>{tr('Tutup')}</button>}>
+    <Modal show={show} onClose={closeModal} title={tr('Persetujuan Harga')} xwide footer={<button type="button" className="btn btn-outline" onClick={closeModal}>{tr('Tutup')}</button>}>
       <div className="ma-tiers">
-        <span>{tr('Diskon dari harga jual Purchasing / saran stok')}: ≤ {rules.discSe}% {tr('Sales langsung')}</span>
-        <span className="badge steel">≤ {rules.discBm}% BM</span>
-        <span className="badge steel">≤ {rules.discGm}% GM</span>
-        <span className="badge violet">≤ {rules.discVp}% VP</span>
-        <span className="badge rust">&gt; {rules.discVp}% {tr('VP (pengecualian)')}</span>
+        <span>{tr('Margin (harga − HPP) ÷ harga')}: ≥ {rules.marginSe}% {tr('Sales langsung')}</span>
+        <span className="badge steel">≥ {rules.marginBm}% BM</span>
+        <span className="badge steel">≥ {rules.marginGm}% {tr('GM / GM unit')}</span>
+        <span className="badge violet">≥ 0% {tr('VP / Direktur unit')}</span>
+        <span className="badge rust">{tr('di bawah HPP: VP Steel')}</span>
       </div>
       <div className="ea-tabs" role="tablist" style={{ marginBottom: 10 }}>
         <button type="button" role="tab" aria-selected={tab === 'menunggu'} className={tab === 'menunggu' ? 'on' : ''} onClick={() => setTab('menunggu')}>
@@ -101,7 +101,7 @@ export function MarginApprovalsModal() {
                   </div>
                 </div>
                 <div className="ma-tags">
-                  <span className="badge violet" title={tr('Tingkat persetujuan yang dibutuhkan')}>{tr('Perlu')} {MARGIN_LEVEL_LABEL[a.level]}</span>
+                  <span className="badge violet" title={tr('Tingkat persetujuan yang dibutuhkan')}>{tr('Perlu')} {a.levelLabel || MARGIN_LEVEL_LABEL[a.level]}{a.unitUsaha && a.unitUsaha !== 'TS' ? ` · ${a.unitUsaha}` : ''}</span>
                   {a.basis === 'diskon'
                     ? a.maxDiscount != null && <span className="badge rust">{tr('Diskon terbesar')} {fmt1(a.maxDiscount)}%</span>
                     : a.lowestMargin != null && <span className="badge rust">{tr('Margin terendah')} {fmt1(a.lowestMargin)}%</span>}
@@ -178,7 +178,7 @@ export function MarginApprovalsModal() {
                   )}
                 </div>
               )}
-              {a.status === 'menunggu' && !a.canDecide && <div className="field-note" style={{ margin: '6px 0 0' }}>{tr('Menunggu')} {MARGIN_LEVEL_LABEL[a.level]} {tr('atau di atasnya — Anda hanya dapat melihat.')}</div>}
+              {a.status === 'menunggu' && !a.canDecide && <div className="field-note" style={{ margin: '6px 0 0' }}>{tr('Menunggu')} {a.levelLabel || MARGIN_LEVEL_LABEL[a.level]} {tr('atau di atasnya — Anda hanya dapat melihat.')}</div>}
             </div>
           );
         })}

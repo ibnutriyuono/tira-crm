@@ -1,6 +1,6 @@
 /**
  * Batas waktu & margin yang dipakai pengingat / eskalasi otomatis Operation
- * dan persetujuan diskon Surat Penawaran (SE / BM / GM / VP). Disimpan di tabel Setting (key "opsRules"),
+ * dan persetujuan harga Surat Penawaran berbasis margin (SE / BM / GM / VP — lib/margin-tier.ts). Disimpan di tabel Setting (key "opsRules"),
  * diubah Admin di "Pengaturan Batas Waktu & Margin". Client-safe.
  */
 export interface OpsRules {
@@ -14,14 +14,14 @@ export interface OpsRules {
   telatOpsHari: number;
   /** Barang lewat target kedatangan lebih dari N hari → VP. */
   telatVpHari: number;
-  /** Diskon maksimum dari harga jual Purchasing yang boleh diberikan Sales (SE) tanpa persetujuan (%). */
-  discSe: number;
-  /** Diskon maksimum yang boleh disetujui BM cabang (%). */
-  discBm: number;
-  /** Diskon maksimum yang boleh disetujui GM (%). */
-  discGm: number;
-  /** Diskon maksimum yang boleh disetujui VP (%); di atasnya tetap VP, ditandai melewati batas. */
-  discVp: number;
+  /** Margin minimum (harga jual − HPP) ÷ harga jual yang boleh dipakai Sales (SE) tanpa persetujuan (%). */
+  marginSe: number;
+  /** Margin minimum yang cukup disetujui BM cabang (%). */
+  marginBm: number;
+  /** Margin minimum yang cukup disetujui GM / GM unit (%); di bawahnya VP / Direktur unit, di bawah HPP VP Steel. */
+  marginGm: number;
+  /** Selisih DO terfaktur CRM vs Sales Dashboard Sage per cabang per bulan yang masih dianggap sama (Rupiah). */
+  fakturSelisihRp: number;
   /** Lead Marketing belum ditunjuk Sales lebih dari N hari → pengingat BM. */
   leadTugasHari: number;
   /** Sales sudah ditunjuk tapi belum ada penawaran lebih dari N hari → pengingat Sales (tembusan BM). */
@@ -38,10 +38,10 @@ export const DEFAULT_OPS_RULES: OpsRules = {
   rfqEskalasiHari: 3,
   telatOpsHari: 7,
   telatVpHari: 14,
-  discSe: 5,
-  discBm: 10,
-  discGm: 15,
-  discVp: 20,
+  marginSe: 30,
+  marginBm: 25,
+  marginGm: 15,
+  fakturSelisihRp: 1000000,
   leadTugasHari: 1,
   leadPenawaranHari: 3,
   leadEskalasiHari: 5,
@@ -57,11 +57,11 @@ export const OPS_RULE_FIELDS: { key: keyof OpsRules; label: string; unit: string
   { key: 'leadTugasHari', label: 'Lead belum ditunjuk Sales → BM', unit: 'hari', hint: 'Lead dari Marketing tanpa Sales lewat batas ini: BM diingatkan.', min: 1, max: 30 },
   { key: 'leadPenawaranHari', label: 'Lead belum ada penawaran → Sales', unit: 'hari', hint: 'Sejak Sales ditunjuk; BM ikut diberi tahu.', min: 1, max: 30 },
   { key: 'leadEskalasiHari', label: 'Eskalasi lead ke RM', unit: 'hari', hint: 'Sejak lead masuk belum sampai penawaran: RM & Marketing pembuatnya diberi tahu.', min: 1, max: 60 },
-  { key: 'discSe', label: 'Diskon Sales (SE) tanpa persetujuan', unit: '%', hint: 'Diskon dari harga jual Purchasing / saran harga stok sampai batas ini langsung bisa dikirim.', min: 0, max: 100 },
-  { key: 'discBm', label: 'Batas diskon BM', unit: '%', hint: 'Diskon sampai batas ini cukup disetujui BM cabang.', min: 0, max: 100 },
-  { key: 'discGm', label: 'Batas diskon GM', unit: '%', hint: 'Diskon sampai batas ini cukup disetujui GM.', min: 0, max: 100 },
-  { key: 'discVp', label: 'Batas diskon VP', unit: '%', hint: 'Diskon sampai batas ini disetujui VP; di atasnya tetap ke VP dengan tanda melewati batas.', min: 0, max: 100 },
-  { key: 'stockMarginPct', label: 'Margin saran harga dari stok', unit: '%', hint: 'Saran harga jual minimal = HPP stok ÷ (1 − margin); 35% → HPP ÷ 0,65. Tampil ke Sales tanpa angka HPP.', min: 0, max: 90 },
+  { key: 'marginSe', label: 'Margin minimum Sales (SE) tanpa persetujuan', unit: '%', hint: 'Margin = (harga jual − HPP) ÷ harga jual. Item dengan margin sebesar ini atau lebih langsung bisa dikirim.', min: 0, max: 90 },
+  { key: 'marginBm', label: 'Margin minimum persetujuan BM', unit: '%', hint: 'Margin sampai batas ini cukup disetujui BM cabang.', min: 0, max: 90 },
+  { key: 'marginGm', label: 'Margin minimum persetujuan GM', unit: '%', hint: 'Sampai batas ini cukup GM (TS) / GM TAS / GM AA. Di bawahnya VP (TS) / Direktur unit; di bawah HPP VP Steel.', min: 0, max: 90 },
+  { key: 'fakturSelisihRp', label: 'Toleransi selisih faktur vs Sales Dashboard', unit: 'Rp', hint: 'Per cabang per bulan: selisih DO terfaktur CRM dengan file Sales Dashboard (Sage) di atas angka ini dinotifikasikan ke Admin Sales & BM cabang.', min: 0, max: 1000000000 },
+  { key: 'stockMarginPct', label: 'Margin harga patokan', unit: '%', hint: 'Harga patokan = HPP ÷ (1 − margin), untuk barang stok dan isian awal harga jual jawaban RFQ; 35% → HPP ÷ 0,65. Tampil ke Sales tanpa angka HPP.', min: 0, max: 90 },
 ];
 
 export function normalizeOpsRules(raw: unknown): OpsRules {
@@ -75,9 +75,8 @@ export function normalizeOpsRules(raw: unknown): OpsRules {
   if (out.rfqEskalasiHari < out.rfqIngatHari) out.rfqEskalasiHari = out.rfqIngatHari;
   if (out.telatVpHari < out.telatOpsHari) out.telatVpHari = out.telatOpsHari;
   if (out.leadEskalasiHari < out.leadTugasHari) out.leadEskalasiHari = out.leadTugasHari;
-  // Batas diskon naik bertingkat: SE ≤ BM ≤ GM ≤ VP.
-  if (out.discBm < out.discSe) out.discBm = out.discSe;
-  if (out.discGm < out.discBm) out.discGm = out.discBm;
-  if (out.discVp < out.discGm) out.discVp = out.discGm;
+  // Batas margin turun bertingkat: SE ≥ BM ≥ GM.
+  if (out.marginBm > out.marginSe) out.marginBm = out.marginSe;
+  if (out.marginGm > out.marginBm) out.marginGm = out.marginBm;
   return out;
 }

@@ -10,6 +10,7 @@ import { periodeLabel } from '@/lib/se-target-server';
 import { emitCrmEvent } from '@/lib/socket';
 import type { BudgetTarget } from '@/lib/types';
 import { guard } from '@/lib/permissions-server';
+import { unitOf } from '@/lib/units';
 
 export async function GET() {
   const user = await requireUser();
@@ -38,6 +39,7 @@ export async function PUT(req: Request) {
   const cabang = String(body?.cabang || '').trim().toUpperCase();
   const periode = String(body?.periode || '').trim();
   const applyRest = body?.applyRest === true;
+  const unitUsaha = unitOf(body?.unitUsaha);
   const input: { se: string; amount: number; exclude: boolean }[] = Array.isArray(body?.rows)
     ? (body.rows as { se?: unknown; amount?: unknown; exclude?: unknown }[])
         .map((r) => ({ se: String(r?.se || '').trim().toUpperCase().slice(0, 40), amount: Math.max(0, Math.round(num(r?.amount))), exclude: r?.exclude === true }))
@@ -46,16 +48,16 @@ export async function PUT(req: Request) {
   if (!cabang || !/^\d{4}-\d{2}$/.test(periode)) return NextResponse.json({ error: 'Cabang dan periode (YYYY-MM) wajib diisi' }, { status: 400 });
   if (!input.length) return NextResponse.json({ error: 'Tidak ada Sales yang diisi' }, { status: 400 });
   if (new Set(input.map((r) => r.se)).size !== input.length) return NextResponse.json({ error: 'Sales ganda pada daftar' }, { status: 400 });
-  if (!(await canEditBudgetTarget(user, cabang))) return NextResponse.json({ error: 'Anda tidak berhak membagi target cabang ini.' }, { status: 403 });
+  if (!(await canEditBudgetTarget(user, cabang, unitUsaha))) return NextResponse.json({ error: 'Anda tidak berhak membagi target cabang ini.' }, { status: 403 });
 
   // SE yang sudah punya target di cabang lain pada bulan ini tidak boleh dipindah diam-diam.
-  const clash = await prisma.seTarget.findMany({ where: { periode, se: { in: input.map((r) => r.se) }, NOT: { cabang } } });
+  const clash = await prisma.seTarget.findMany({ where: { periode, unitUsaha, se: { in: input.map((r) => r.se) }, NOT: { cabang } } });
   if (clash.length) {
     return NextResponse.json({ error: `Sales ${clash.map((c: Row) => `${c.se} (${c.cabang})`).join(', ')} sudah punya target di cabang lain bulan ini.` }, { status: 409 });
   }
 
   const periodes = [periode, ...(applyRest ? restOfYear(periode) : [])];
-  const budgets = (await prisma.budgetTarget.findMany({ where: { cabang: { equals: cabang, mode: 'insensitive' }, periode: { startsWith: periode.slice(0, 5) } } })) as BudgetTarget[];
+  const budgets = (await prisma.budgetTarget.findMany({ where: { cabang: { equals: cabang, mode: 'insensitive' }, unitUsaha, periode: { startsWith: periode.slice(0, 5) } } })) as BudgetTarget[];
   const year = periode.slice(0, 4);
   const baseTarget = yearMonthTarget(budgets, cabang, year, Number(periode.slice(5, 7)));
   const who = user.name || user.username;
@@ -71,13 +73,13 @@ export async function PUT(req: Request) {
           // exclude: baris target 0 = dikeluarkan dari pembagian (bukan "belum dibagi").
           saved.push(
             (await tx.seTarget.upsert({
-              where: { se_periode: { se: r.se, periode: p } },
-              create: { se: r.se, cabang, periode: p, amount: amt, updatedBy: who },
+              where: { se_periode_unitUsaha: { se: r.se, periode: p, unitUsaha } },
+              create: { se: r.se, cabang, periode: p, unitUsaha, amount: amt, updatedBy: who },
               update: { cabang, amount: amt, updatedBy: who },
             })) as Row,
           );
         } else {
-          const ex = (await tx.seTarget.findUnique({ where: { se_periode: { se: r.se, periode: p } } })) as Row | null;
+          const ex = (await tx.seTarget.findUnique({ where: { se_periode_unitUsaha: { se: r.se, periode: p, unitUsaha } } })) as Row | null;
           if (ex) {
             await tx.seTarget.delete({ where: { id: ex.id } });
             removed.push(ex);
@@ -109,7 +111,7 @@ export async function PUT(req: Request) {
           type: 'target_assigned',
           entity: 'target',
           entityId: periode,
-          title: `Target Anda ${periodeLabel(periode)}: Rp ${Math.round(t.amount).toLocaleString('id-ID')}`,
+          title: `Target Anda${unitUsaha !== 'TS' ? ` (${unitUsaha})` : ''} ${periodeLabel(periode)}: Rp ${Math.round(t.amount).toLocaleString('id-ID')}`,
           message: `Ditetapkan oleh ${who} (cabang ${cabang})${applyRest ? '; proporsi yang sama berlaku s.d. Desember' : ''}.`,
         });
       }),

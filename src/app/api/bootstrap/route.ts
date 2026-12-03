@@ -1,4 +1,6 @@
 import { docForRole } from '@/lib/rfq-price';
+import { getCabangUnits } from '@/lib/units-server';
+import { scmUnits } from '@/lib/units';
 import { canSeeVendors } from '@/lib/roles';
 import { NextResponse } from 'next/server';
 import { budgetTargetScopeWhere, seTargetScopeWhere, customerScopeWhere, docScopeWhere, prospectScopeWhere, salesPlanScopeWhere } from '@/lib/auth';
@@ -20,7 +22,7 @@ export async function GET() {
   await sweepFollowUpNotifications();
   await sweepIssueEscalation();
   await sweepOpsEscalation();
-  const opsRules = await getOpsRules();
+  const [opsRules, cabangUnits] = await Promise.all([getOpsRules(), getCabangUnits()]);
   const [prospects, customers, rfqs, fupas, vendors, budgetTargets, salesPlans, notifications, settingRow, customerGroups, annualTargets, seTargets, issues] = await Promise.all([
     prisma.prospect.findMany({ where: prospectScopeWhere(user), orderBy: { createdAt: 'desc' } }),
     prisma.customer.findMany({ where: await customerScopeWhere(user), orderBy: { createdAt: 'desc' } }),
@@ -29,7 +31,7 @@ export async function GET() {
     // Vendor list is Purchasing data (lib/roles.ts#canSeeVendors): Sales,
     // Admin Sales, BM and RM get an empty list. Write stays role-gated too
     // (see POST /api/vendors).
-    canSeeVendors(user.role) ? prisma.vendor.findMany({ orderBy: { nama: 'asc' } }) : Promise.resolve([]),
+    canSeeVendors(user.role) ? prisma.vendor.findMany({ where: { unitUsaha: { in: scmUnits(user) } }, orderBy: { nama: 'asc' } }) : Promise.resolve([]),
     prisma.budgetTarget.findMany({ where: await budgetTargetScopeWhere(user), orderBy: [{ periode: 'desc' }, { cabang: 'asc' }] }),
     // Unscoped by periode, same convention as budgetTargets above — the
     // client filters by month locally (see ForecastModal), so bootstrap just
@@ -72,6 +74,7 @@ export async function GET() {
     notifications,
     purchasingContact,
     opsRules,
+    cabangUnits,
     customerGroups: see('kam') ? customerGroups : [],
     annualTargets,
     seTargets,

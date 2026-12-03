@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { scmUnits } from '@/lib/units';
 import type { Prisma } from '@prisma/client';
 import { logActivity } from '@/lib/activity';
 import { isResponse, requireUser } from '@/lib/api-helpers';
@@ -56,7 +57,7 @@ export async function GET(req: Request) {
   const marginPct = rules.stockMarginPct;
   if (all) {
     if (!canSeeHpp(user.role)) return NextResponse.json({ error: 'Tidak berhak melihat HPP stok.' }, { status: 403 });
-    const rows = await prisma.stockItem.findMany({ orderBy: [{ line: 'asc' }, { description: 'asc' }] });
+    const rows = await prisma.stockItem.findMany({ where: { unitUsaha: { in: scmUnits(user) } }, orderBy: [{ line: 'asc' }, { description: 'asc' }] });
     return NextResponse.json({ meta, marginPct, items: rows.map((r) => ({ ...view(r, marginPct), hpp: r.hpp, size: r.size })) });
   }
   const rows = await prisma.stockItem.findMany({ where: { gradeKey: { not: null }, qty: { gt: 0 } } });

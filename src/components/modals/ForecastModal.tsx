@@ -19,6 +19,7 @@ import { useCan } from '@/hooks/useCan';
 
 import { useT } from '@/store/useLangStore';
 import { isGmLevel } from '@/lib/roles';
+import { UNIT_META, unitOf, userUnits, type UnitUsaha } from '@/lib/units';
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const labelPeriode = (p: string) => `${BULAN[Number(p.slice(5, 7)) - 1] || ''} ${p.slice(0, 4)}`;
 /** 1165999999 -> "1.165.999.999" */
@@ -72,9 +73,9 @@ export function ForecastModal() {
   const closeModal = useUiStore((s) => s.closeModal);
   const openModal = useUiStore((s) => s.openModal);
 
-  const records = useDataStore((s) => s.prospects);
-  const budgetTargets = useDataStore((s) => s.budgetTargets);
-  const annualTargets = useDataStore((s) => s.annualTargets);
+  const recordsAll = useDataStore((s) => s.prospects);
+  const budgetAll = useDataStore((s) => s.budgetTargets);
+  const annualAll = useDataStore((s) => s.annualTargets);
   const upsertAnnualTarget = useDataStore((s) => s.upsertAnnualTarget);
   const salesPlans = useDataStore((s) => s.salesPlans);
   const upsertBudgetTarget = useDataStore((s) => s.upsertBudgetTarget);
@@ -83,11 +84,20 @@ export function ForecastModal() {
   const currentUser = useDataStore((s) => s.currentUser);
   const toast = useDataStore((s) => s.toast);
 
+  // Target & forecast per unit usaha: GM = TS, Direktur / GM unit = unitnya,
+  // VP Steel / BM / Admin memilih unit. Rencana Penjualan tetap satu per Sales.
+  const myUnits = useMemo(() => userUnits(currentUser), [currentUser]);
+  const [unitPick, setUnitPick] = useState<UnitUsaha | null>(null);
+  const unit: UnitUsaha = unitPick && myUnits.includes(unitPick) ? unitPick : myUnits[0] || 'TS';
+  const records = useMemo(() => recordsAll.filter((r) => unitOf(r.unitUsaha) === unit), [recordsAll, unit]);
+  const budgetTargets = useMemo(() => budgetAll.filter((b) => unitOf(b.unitUsaha) === unit), [budgetAll, unit]);
+  const annualTargets = useMemo(() => annualAll.filter((a) => unitOf(a.unitUsaha) === unit), [annualAll, unit]);
   const [periode, setPeriode] = useState(currentPeriode());
   const [planCabang, setPlanCabang] = useState('');
   const [tab, setTab] = useState<'bulanan' | 'mingguan' | 'aging'>('bulanan');
   const [deleting, setDeleting] = useState('');
-  const seTargets = useDataStore((s) => s.seTargets);
+  const seTargetsAll = useDataStore((s) => s.seTargets);
+  const seTargets = useMemo(() => seTargetsAll.filter((t) => unitOf(t.unitUsaha) === unit), [seTargetsAll, unit]);
   const [roster, setRoster] = useState<RosterUser[]>([]);
   useEffect(() => {
     if (!show) return;
@@ -117,6 +127,7 @@ export function ForecastModal() {
   const permRencanaD = useCan('rencana', 'd');
   const canEdit = (cabang: string) => {
     if (!currentUser || !permE) return false;
+    if (!myUnits.includes(unit)) return false;
     if (currentUser.role === 'admin' || isGmLevel(currentUser.role)) return true;
     if (currentUser.role === 'rm') return cabangReg[cabang.toUpperCase()] === currentUser.reg;
     if (currentUser.role === 'bm') return (currentUser.cabang || '').toUpperCase() === cabang.toUpperCase();
@@ -194,7 +205,7 @@ export function ForecastModal() {
       );
     }
     try {
-      const res = await api.put<{ annualTarget: AnnualTarget; budgetTargets: BudgetTarget[] }>('/api/annual-targets', { cabang, year, amount, overwrite });
+      const res = await api.put<{ annualTarget: AnnualTarget; budgetTargets: BudgetTarget[] }>('/api/annual-targets', { cabang, year, amount, overwrite, unitUsaha: unit });
       upsertAnnualTarget(res.annualTarget);
       res.budgetTargets.forEach(upsertBudgetTarget);
       toast(`Target tahunan ${cabang} ${year} disimpan · ${res.budgetTargets.length} bulan diisi otomatis`, 'success');
@@ -205,7 +216,7 @@ export function ForecastModal() {
 
   async function saveTarget(cabang: string, amount: number) {
     try {
-      const { budgetTarget } = await api.put<{ budgetTarget: BudgetTarget }>('/api/budget-targets', { cabang, periode, amount });
+      const { budgetTarget } = await api.put<{ budgetTarget: BudgetTarget }>('/api/budget-targets', { cabang, periode, amount, unitUsaha: unit });
       upsertBudgetTarget(budgetTarget);
       toast(`Target ${cabang} disimpan`, 'success');
     } catch (err) {
@@ -222,6 +233,16 @@ export function ForecastModal() {
       <div className="toolbar-row">
         <label style={{ fontSize: 12, textTransform: 'none' }}>{tr("Periode")}</label>
         <input type="month" className="btn-sm" value={periode} onChange={(e) => setPeriode(e.target.value)} />
+        {myUnits.length > 1 && (
+          <div role="group" aria-label={tr('Unit usaha')} style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
+            {myUnits.map((u) => (
+              <button key={u} type="button" className={`btn btn-sm ${u === unit ? 'btn-primary' : 'btn-outline'}`} aria-pressed={u === unit} onClick={() => setUnitPick(u)} title={UNIT_META[u].name}>
+                {u}
+              </button>
+            ))}
+          </div>
+        )}
+        {myUnits.length === 1 && <span className="badge steel" style={{ marginLeft: 8 }}>{UNIT_META[unit].name}</span>}
       </div>
 
       <div className="ea-tabs" role="tablist" style={{ marginBottom: 12 }}>
@@ -380,7 +401,7 @@ export function ForecastModal() {
       <div className="field-note" style={{ marginTop: 0, marginBottom: 8 }}>
         {tr("Alur: pusat menetapkan target cabang (tahunan/bulanan) → BM")} <b>{tr("wajib")}</b> {tr("membagi target cabang ke tiap Sales → Sales menerima notifikasi target → RM/GM memantau status pembagian.")}
       </div>
-      <SeTargetSection periode={periode} cabangTargets={cabangTargets} seWon={seWon} canEdit={canEdit} currentUser={currentUser} roster={roster} />
+      <SeTargetSection periode={periode} cabangTargets={cabangTargets} seWon={seWon} canEdit={canEdit} currentUser={currentUser} roster={roster} unitUsaha={unit} />
 
       <h4 style={{ marginTop: 18, marginBottom: 6 }}>{tr("Rollup per Regional")}</h4>
       <div className="table-wrap" style={{ borderTop: 'none' }}>

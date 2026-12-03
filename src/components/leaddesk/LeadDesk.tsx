@@ -458,7 +458,7 @@ export function LeadDesk({ onOpenRfq, onGoTab }: LeadDeskProps) {
             : [
                 { h: tr('Sales (GM)'), lines: [[tr('Pipeline terbuka'), rpShort(pipeline)], [tr('Prospek Negosiasi'), String(nego.length)], [tr('Masalah Sales terbuka'), String(issues.filter((i) => i.sumber !== 'purchasing' && isOpenIssue(i)).length)]] },
                 { h: tr('Operation (GM Operation)'), lines: [[tr('RFQ belum dijawab'), String(unanswered.length)], [tr('Barang telat'), `${lateItems.length} item`], [tr('Masalah Purchasing terbuka'), String(purchOpen.length + purchIssues.length)]] },
-                { h: tr('Margin & harga'), lines: [[tr('Margin rata-rata RFQ'), avgMargin == null ? '–' : `${fmt1(avgMargin)}%`], [tr('Target margin'), `${rules.stockMarginPct}%`], [tr('Batas diskon Sales / BM / GM / VP'), `${rules.discSe} / ${rules.discBm} / ${rules.discGm} / ${rules.discVp}%`], [tr('Pengajuan diskon menunggu'), String(marginWait.length)]] },
+                { h: tr('Margin & harga'), lines: [[tr('Margin rata-rata RFQ'), avgMargin == null ? '–' : `${fmt1(avgMargin)}%`], [tr('Margin patokan'), `${rules.stockMarginPct}%`], [tr('Margin min. Sales / BM / GM'), `${rules.marginSe} / ${rules.marginBm} / ${rules.marginGm}%`], [tr('Pengajuan harga menunggu'), String(marginWait.length)]] },
               ]
           ).map((b) => (
             <div key={b.h} className="ld-low-col">

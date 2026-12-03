@@ -8,6 +8,7 @@ import { formatRupiah } from '@/lib/format';
 import { ALLOC_META, allocStatus, seKey, splitEven, userTargetKey } from '@/lib/se-target';
 import type { RosterUser, SafeUser, SeTarget } from '@/lib/types';
 import { useDataStore } from '@/store/useDataStore';
+import { unitOf, type UnitUsaha } from '@/lib/units';
 
 import { useT } from '@/store/useLangStore';
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -56,6 +57,7 @@ export function SeTargetSection({
   canEdit,
   currentUser,
   roster,
+  unitUsaha = 'TS',
 }: {
   periode: string;
   cabangTargets: { cabang: string; target: number }[];
@@ -63,9 +65,12 @@ export function SeTargetSection({
   canEdit: (cabang: string) => boolean;
   currentUser: SafeUser | null;
   roster: RosterUser[];
+  /** Unit usaha yang sedang dibagi (lib/units.ts). */
+  unitUsaha?: UnitUsaha;
 }) {
   const tr = useT();
-  const seTargets = useDataStore((s) => s.seTargets);
+  const seTargetsAll = useDataStore((s) => s.seTargets);
+  const seTargets = useMemo(() => seTargetsAll.filter((t) => unitOf(t.unitUsaha) === unitUsaha), [seTargetsAll, unitUsaha]);
   const upsertSeTargets = useDataStore((s) => s.upsertSeTargets);
   const removeSeTargets = useDataStore((s) => s.removeSeTargets);
   const toast = useDataStore((s) => s.toast);
@@ -136,6 +141,7 @@ export function SeTargetSection({
       const res = await api.put<{ seTargets: SeTarget[]; removedIds: string[] }>('/api/se-targets', {
         cabang: cur.cabang,
         periode,
+        unitUsaha,
         applyRest,
         rows: [...ses.map((se) => ({ se, amount: val(se) })), ...removedSe.map((se) => ({ se, amount: 0, exclude: true }))],
       });

@@ -1,4 +1,5 @@
 import { linkFupasOfRfq, resolveRfqProspect } from '@/lib/rfq-prospect';
+import { getOpsRules } from '@/lib/ops-escalation';
 import { docForRole, normalizeHppItems } from '@/lib/rfq-price';
 import { docScopeWhere } from '@/lib/auth';
 import { normalizeItemLines } from '@/lib/format';
@@ -7,7 +8,7 @@ import { NextResponse } from 'next/server';
 import { diffFields, logActivity, RFQ_FIELD_LABELS } from '@/lib/activity';
 import { isResponse, mergeRfqItemsPreservingAnswer, requireUser } from '@/lib/api-helpers';
 import { canEditPurchasing, canEditRfqAnswer } from '@/lib/auth';
-import { itemsHaveLine } from '@/lib/doc-lines';
+import { docAllowedFor, itemsHaveLine } from '@/lib/doc-lines';
 import { prisma } from '@/lib/prisma';
 import { emitCrmEvent } from '@/lib/socket';
 import { notify, purchasingUserIds, requesterUserIds } from '@/lib/notify';
@@ -36,7 +37,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const existing = await prisma.rfq.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
-  if (user.role === 'purchasing05' && !itemsHaveLine(existing.items)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
+  if (!docAllowedFor(user, existing)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
 
   const body = await req.json().catch(() => null);
   // Same rule as create — an edit must not be able to blank the number out.
@@ -61,10 +62,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
   // Re-derive the denormalized region whenever the RFQ is repointed at a
   // different prospect, so rm scoping doesn't drift from the source record.
-  const reg =
-    prospectId && prospectId !== existing.prospectId
-      ? (await prisma.prospect.findUnique({ where: { id: prospectId }, select: { reg: true } }))?.reg ?? existing.reg
-      : existing.reg;
+  const repointed = prospectId && prospectId !== existing.prospectId ? await prisma.prospect.findUnique({ where: { id: prospectId }, select: { reg: true, unitUsaha: true } }) : null;
+  const reg = repointed ? repointed.reg ?? existing.reg : existing.reg;
+  // Unit usaha mengikuti prospek yang dihubungkan.
+  const unitUsaha = repointed?.unitUsaha || existing.unitUsaha;
 
   const rfq = await prisma.rfq.update({
     where: { id },
@@ -73,6 +74,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       tglRfq: body?.tglRfq ?? existing.tglRfq,
       cabang: body?.cabang ?? existing.cabang,
       reg,
+      unitUsaha,
       customer: body?.customer ?? existing.customer,
       requestedBy: body?.requestedBy ?? existing.requestedBy,
       prospectId,
@@ -101,7 +103,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // (ditangani di POST), jadi dicek di sini juga.
   if (existing.status !== 'Terkirim' && rfq.status === 'Terkirim') {
     await notify({
-      userIds: await purchasingUserIds(rfq.items),
+      userIds: await purchasingUserIds(rfq.items, rfq.unitUsaha),
       type: 'rfq_new',
       entity: 'rfq',
       entityId: rfq.id,
@@ -122,9 +124,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   // PIC Line 05 may act only on RFQs holding a Line 05 item; to them any
   // other RFQ does not exist.
-  const existing = await prisma.rfq.findUnique({ where: { id }, select: { items: true } });
+  const existing = await prisma.rfq.findUnique({ where: { id }, select: { items: true, unitUsaha: true } });
   if (!existing) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
-  if (user.role === 'purchasing05' && !itemsHaveLine(existing.items)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
+  if (!docAllowedFor(user, existing)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
 
   // Opening the detail is what moves an RFQ to stage 2 "Diterima". Stamped once
   // and only for Purchasing/Admin — a Sales user peeking at their own document
@@ -159,14 +161,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   // Purchasing fills the per-material answer onto the RFQ's items and sends it back
   // to Sales. Gated by canEditRfqAnswer (purchasing, admin, gm).
   if (body?.action === 'answer' || body?.action === 'send-jawaban') {
-    if (!canEditRfqAnswer(user, existing.items)) {
+    if (!canEditRfqAnswer(user, existing.items, existing.unitUsaha)) {
       return NextResponse.json({ error: 'Anda tidak berhak mengisi jawaban RFQ.' }, { status: 403 });
     }
     const prev = await prisma.rfq.findUnique({ where: { id } });
     if (!prev) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
 
     // HPP × kurs ÷ (1 − margin%) → harga jual dihitung ulang di server (lib/rfq-price.ts).
-    const items = Array.isArray(body?.items) ? normalizeHppItems(normalizeItemLines(body.items as RfqItem[])) : ((prev.items as unknown as RfqItem[]) ?? []);
+    const items = Array.isArray(body?.items) ? normalizeHppItems(normalizeItemLines(body.items as RfqItem[]), (await getOpsRules()).stockMarginPct) : ((prev.items as unknown as RfqItem[]) ?? []);
 
     if (body.action === 'send-jawaban') {
       // An answer counts as given once a material is resolved either way —
@@ -272,7 +274,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
 
   const existing = await prisma.rfq.findUnique({ where: { id } });
-  if (user.role === 'purchasing05' && !itemsHaveLine(existing?.items)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
+  if (!docAllowedFor(user, existing)) return NextResponse.json({ error: 'RFQ tidak ditemukan' }, { status: 404 });
   await prisma.rfq.delete({ where: { id } });
   emitCrmEvent('rfq:deleted', { id });
   await logActivity({

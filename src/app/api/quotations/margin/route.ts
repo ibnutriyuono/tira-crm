@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
+import { unitOf } from '@/lib/units';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { guard } from '@/lib/permissions-server';
 import { quotePermAct } from '@/lib/roles';
 import { assertProspectInScope } from '@/lib/prospect-access';
 import { checkQuoteMargins } from '@/lib/margin-check';
 import { cleanQuoteItems, marginApproverIdsFor, marginStatus } from '@/lib/margin-server';
-import { MARGIN_LEVEL_LABEL } from '@/lib/margin-tier';
+import { marginLevelLabel } from '@/lib/margin-tier';
 import { getOpsRules } from '@/lib/ops-escalation';
 import { notify } from '@/lib/notify';
 import { prisma } from '@/lib/prisma';
@@ -35,13 +36,13 @@ export async function POST(req: Request) {
 
   if (!status.needs) return NextResponse.json(status);
   const level = status.level || 'vp';
-  const who = MARGIN_LEVEL_LABEL[level];
+  const who = marginLevelLabel(level, status.unitUsaha);
   if (status.approval?.status === 'menunggu') return NextResponse.json({ error: `Persetujuan untuk harga ini sudah diajukan dan menunggu ${who}.` }, { status: 409 });
   const alasan = String(body.alasan || '').trim().slice(0, 500);
-  if (alasan.length < 5) return NextResponse.json({ error: 'Tulis alasan diskon (min. 5 karakter).' }, { status: 400 });
+  if (alasan.length < 5) return NextResponse.json({ error: 'Tulis alasan harga (min. 5 karakter).' }, { status: 400 });
   const p = scoped.existing!;
   const rules = await getOpsRules();
-  const lines = await checkQuoteMargins(prospectId, items, rules.discSe);
+  const lines = await checkQuoteMargins(prospectId, items, rules);
   const snap = lines.map((l) => ({ ...l, uraian: items[l.idx]?.uraian || '' }));
   const lowest = Math.min(...snap.filter((l) => l.below && l.margin != null).map((l) => l.margin as number));
   const maxDisc = status.maxDiscount;
@@ -54,10 +55,11 @@ export async function POST(req: Request) {
       nomor: String(body.nomor || '').slice(0, 80) || null,
       items: snap as unknown as Prisma.InputJsonValue,
       priceKey: status.key,
-      minMargin: rules.discSe,
+      minMargin: rules.marginSe,
       level,
       lowestMargin: Number.isFinite(lowest) ? lowest : null,
-      basis: 'diskon',
+      basis: 'margin2',
+      unitUsaha: unitOf(p.unitUsaha),
       maxDiscount: maxDisc,
       reg: p.reg ?? null,
       alasan,
@@ -67,13 +69,13 @@ export async function POST(req: Request) {
   });
   emitCrmEvent('marginApproval:updated', { id: a.id });
   await notify({
-    userIds: (await marginApproverIdsFor(level, { cabang: p.cabang, reg: p.reg ?? null })).filter((id) => id !== user.id),
+    userIds: (await marginApproverIdsFor(level, { cabang: p.cabang, reg: p.reg ?? null, unitUsaha: p.unitUsaha })).filter((id) => id !== user.id),
     type: 'margin_request',
     entity: 'prospect',
     entityId: prospectId,
-    title: `Persetujuan diskon (${who}): ${p.customer}`,
-    message: `${user.name} · ${status.below} item diskon di atas ${rules.discSe}% dari harga jual (terbesar ${maxDisc != null ? maxDisc.toLocaleString('id-ID') : '-'}%${status.overVp ? `, melewati batas VP ${rules.discVp}%` : ''}). Alasan: ${alasan}`.slice(0, 300),
+    title: `Persetujuan harga (${who}): ${p.customer}`,
+    message: `${user.name} · ${status.below} item margin di bawah ${rules.marginSe}%${Number.isFinite(lowest) ? ` (terendah ${lowest.toLocaleString('id-ID')}%)` : ''}${status.rugi ? ', di bawah HPP' : ''}. Alasan: ${alasan}`.slice(0, 300),
   });
-  await logActivity({ user, action: 'create', entity: 'quotation', entityId: prospectId, summary: `Mengajukan persetujuan diskon ${who} untuk Surat Penawaran ${p.customer} (${status.below} item diskon di atas ${rules.discSe}%, terbesar ${maxDisc ?? '-'}%)` });
+  await logActivity({ user, action: 'create', entity: 'quotation', entityId: prospectId, summary: `Mengajukan persetujuan harga ${who} untuk Surat Penawaran ${p.customer} (${status.below} item margin di bawah ${rules.marginSe}%)` });
   return NextResponse.json(await marginStatus(user, prospectId, items));
 }

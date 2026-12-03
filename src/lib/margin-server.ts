@@ -1,8 +1,9 @@
 import { prisma } from './prisma';
-import { canSeeHpp } from './roles';
+import { canSeeHpp, canSeeMarginPct } from './roles';
 import { checkQuoteMargins, priceKey, type MarginLine, type QuoteLineIn } from './margin-check';
 import { getOpsRules } from './ops-escalation';
-import { asLevel, levelRank, MARGIN_LEVEL_LABEL, marginRank, requiredLevel, type MarginLevel } from './margin-tier';
+import { asLevel, canApproveUnit, levelRank, marginLevelLabel, marginRank, MARGIN_LEVELS, type MarginLevel } from './margin-tier';
+import { unitOf, type UnitUsaha } from './units';
 import type { Material, Prospect, SafeUser } from './types';
 import { getProspectMaterials, num } from './format';
 import { isFabRow, materialToRow, rowBeratPc, rowUraian, type SpecExtra } from './material-spec';
@@ -21,8 +22,12 @@ export interface MarginApprovalView {
   minMargin: number;
   level: MarginLevel;
   lowestMargin: number | null;
-  /** 'diskon' (aturan sekarang) | 'margin' (pengajuan lama). */
+  /** 'margin2' (aturan margin per unit, sejak phase69) | 'diskon' | 'margin' (pengajuan lama). */
   basis: string;
+  /** Unit usaha prospek (lib/units.ts). */
+  unitUsaha: string;
+  /** Label penyetuju menurut unit ("GM TAS", "Direktur AA", …). */
+  levelLabel: string;
   maxDiscount: number | null;
   /** User ini boleh memutuskan pengajuan ini. */
   canDecide?: boolean;
@@ -47,38 +52,63 @@ export function cleanQuoteItems(v: unknown): QuoteLineIn[] {
   });
 }
 
-/** Sisi aman untuk role tanpa HPP: harga jual Purchasing & diskon boleh, HPP & margin tidak. */
+/** Sisi aman untuk role tanpa HPP: harga patokan, diskon & tingkat penyetuju boleh, HPP & margin tidak. */
 export function publicLine(l: MarginLine) {
-  return { idx: l.idx, checked: l.checked, below: l.below, ref: l.ref, refSrc: l.refSrc, refDesc: l.refDesc, perPcs: l.perPcs, discount: l.discount };
+  return { idx: l.idx, checked: l.checked, below: l.below, lv: l.lv ?? null, ref: l.ref, refSrc: l.refSrc, refDesc: l.refDesc, perPcs: l.perPcs, discount: l.discount };
+}
+
+/** Tingkat tertinggi yang dibutuhkan dari baris-baris surat. */
+function topLevel(lines: MarginLine[]): MarginLevel | null {
+  let best: MarginLevel | null = null;
+  lines.forEach((l) => {
+    if (l.lv && (!best || levelRank(l.lv) > levelRank(best))) best = l.lv;
+  });
+  return best;
+}
+
+/** Margin item terendah di antara baris yang perlu persetujuan. */
+function lowestOf(lines: MarginLine[]): number | null {
+  const ms = lines.filter((l) => l.below && l.margin != null).map((l) => l.margin as number);
+  return ms.length ? Math.min(...ms) : null;
+}
+
+/** Wewenang user cukup untuk tingkat ini di unit ini. */
+function selfApproves(user: SafeUser, level: MarginLevel | null, unit: UnitUsaha): boolean {
+  return !!level && marginRank(user.role, user.unitUsaha) >= levelRank(level) && canApproveUnit(user, unit);
 }
 
 /**
- * Status diskon surat: item dengan diskon di atas batas Sales, tingkat
- * penyetuju yang dibutuhkan (BM / GM / VP menurut diskon terbesar), dan
- * persetujuan yang berlaku untuk harga yang sama. Pembuat surat yang
- * wewenangnya sudah cukup tidak perlu persetujuan.
+ * Status harga surat: item dengan margin di bawah batas Sales, tingkat
+ * penyetuju yang dibutuhkan (menurut margin item terendah dan unit usaha
+ * prospek), dan persetujuan yang berlaku untuk harga yang sama. Pembuat surat
+ * yang wewenangnya sudah cukup tidak perlu persetujuan.
  */
 export async function marginStatus(user: SafeUser, prospectId: string, items: QuoteLineIn[]) {
   const rules = await getOpsRules();
-  const lines = await checkQuoteMargins(prospectId, items, rules.discSe);
+  const [lines, pr] = await Promise.all([checkQuoteMargins(prospectId, items, rules), prisma.prospect.findUnique({ where: { id: prospectId }, select: { unitUsaha: true } })]);
+  const unit = unitOf(pr?.unitUsaha);
   const below = lines.filter((l) => l.below);
   const maxDisc = below.length ? Math.max(...below.map((l) => l.discount ?? 0)) : null;
-  const level: MarginLevel | null = maxDisc == null ? null : requiredLevel(maxDisc, rules);
+  const level = topLevel(lines);
   const key = priceKey(items);
   const latest = await prisma.marginApproval.findFirst({ where: { prospectId, priceKey: key }, orderBy: { createdAt: 'desc' } });
-  const self = !!level && marginRank(user.role) >= levelRank(level);
+  const self = selfApproves(user, level, unit);
   const approved = latest?.status === 'disetujui' && (!level || levelRank(asLevel(latest.level)) >= levelRank(level));
   const needs = below.length > 0 && !self && !approved;
   const hpp = canSeeHpp(user.role);
+  const lowest = lowestOf(lines);
   return {
-    discSe: rules.discSe,
-    discBm: rules.discBm,
-    discGm: rules.discGm,
-    discVp: rules.discVp,
+    marginSe: rules.marginSe,
+    marginBm: rules.marginBm,
+    marginGm: rules.marginGm,
+    patokanPct: rules.stockMarginPct,
+    unitUsaha: unit,
     maxDiscount: maxDisc,
-    overVp: maxDisc != null && maxDisc > rules.discVp + 1e-9,
+    /** Margin item terendah — hanya untuk role yang boleh melihat persen margin. */
+    lowestMargin: canSeeMarginPct(user.role) ? lowest : null,
+    rugi: level === 'rugi',
     level,
-    levelLabel: level ? MARGIN_LEVEL_LABEL[level] : '',
+    levelLabel: level ? marginLevelLabel(level, unit) : '',
     needs,
     checked: lines.filter((l) => l.checked).length,
     below: below.length,
@@ -93,13 +123,18 @@ export async function marginStatus(user: SafeUser, prospectId: string, items: Qu
  * (BM cabangnya, RM regionalnya, GM, VP); bila tidak ada akun aktif di tingkat
  * itu, naik ke tingkat berikutnya; terakhir Admin.
  */
-export async function marginApproverIdsFor(level: MarginLevel, scope: { cabang: string | null; reg: number | null }): Promise<string[]> {
+export async function marginApproverIdsFor(level: MarginLevel, scope: { cabang: string | null; reg: number | null; unitUsaha?: string | null }): Promise<string[]> {
   return (await marginApproversFor(level, scope)).map((r) => r.id);
 }
 
-/** Penyetuju untuk satu tingkat: tingkat itu dulu, lalu naik bila kosong (BM → RM → GM → VP → Admin). */
-export async function marginApproversFor(level: MarginLevel, scope: { cabang: string | null; reg: number | null }): Promise<{ id: string; name: string; role: string }[]> {
-  for (const l of ['bm', 'rm', 'gm', 'vp'].slice(levelRank(level) - 1) as MarginLevel[]) {
+/**
+ * Penyetuju untuk satu tingkat: tingkat itu dulu, lalu naik bila kosong
+ * (BM → RM → GM unit → VP / Direktur unit → VP Steel → Admin). GM & VP menurut
+ * unit usaha prospek: TS = GM / VP, TAS = GM TAS / Direktur TAS, dst.
+ */
+export async function marginApproversFor(level: MarginLevel, scope: { cabang: string | null; reg: number | null; unitUsaha?: string | null }): Promise<{ id: string; name: string; role: string; unitUsaha?: string | null }[]> {
+  const unit = unitOf(scope.unitUsaha);
+  for (const l of MARGIN_LEVELS.slice(levelRank(level) - 1)) {
     const where =
       l === 'bm'
         ? scope.cabang
@@ -109,25 +144,39 @@ export async function marginApproversFor(level: MarginLevel, scope: { cabang: st
           ? scope.reg != null
             ? { role: 'rm' as const, reg: scope.reg }
             : null
-          : { role: l };
+          : l === 'gm'
+            ? unit === 'TS'
+              ? { role: 'gm' as const, OR: [{ unitUsaha: null }, { unitUsaha: 'TS' }] }
+              : { role: 'gm' as const, unitUsaha: unit }
+            : l === 'vp' && unit !== 'TS'
+              ? { role: 'vp' as const, unitUsaha: unit }
+              : { role: 'vp' as const, unitUsaha: null };
     if (!where) continue;
-    const rows = await prisma.user.findMany({ where: { ...where, pausedAt: null }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' } });
+    const rows = await prisma.user.findMany({ where: { ...where, pausedAt: null }, select: { id: true, name: true, role: true, unitUsaha: true }, orderBy: { name: 'asc' } });
     if (rows.length) return rows;
   }
-  return prisma.user.findMany({ where: { role: 'admin', pausedAt: null }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' } });
+  return prisma.user.findMany({ where: { role: 'admin', pausedAt: null }, select: { id: true, name: true, role: true, unitUsaha: true }, orderBy: { name: 'asc' } });
 }
 
-/** Boleh memutuskan: wewenang ≥ tingkat pengajuan, di cakupannya (BM cabang, RM regional). VP belum ada → GM. */
-export async function canDecideMargin(user: SafeUser, a: { level: string; cabang: string | null; reg: number | null }): Promise<boolean> {
+/**
+ * Boleh memutuskan: wewenang ≥ tingkat pengajuan, di unitnya (GM / Direktur
+ * unit) dan cakupannya (BM cabang, RM regional). VP Steel & Admin semua.
+ * VP (TS) belum ada → GM.
+ */
+export async function canDecideMargin(user: SafeUser, a: { level: string; cabang: string | null; reg: number | null; unitUsaha?: string | null }): Promise<boolean> {
   const level = asLevel(a.level);
-  const rank = marginRank(user.role);
-  if (rank >= 4) return true;
+  const rank = marginRank(user.role, user.unitUsaha);
+  if (rank >= 5) return true;
+  if (!canApproveUnit(user, a.unitUsaha)) return false;
   if (rank >= levelRank(level)) {
     if (user.role === 'bm') return !!user.cabang && up(user.cabang) === up(a.cabang);
     if (user.role === 'rm') return user.reg != null && a.reg != null && user.reg === a.reg;
     return true;
   }
-  if (level === 'vp' && user.role === 'gm') return (await prisma.user.count({ where: { role: 'vp', pausedAt: null } })) === 0;
+  if (level === 'vp' && user.role === 'gm') {
+    const unit = unitOf(a.unitUsaha);
+    return (await prisma.user.count({ where: { role: 'vp', pausedAt: null, ...(unit === 'TS' ? {} : { unitUsaha: unit }) } })) === 0;
+  }
   return false;
 }
 
@@ -145,6 +194,8 @@ export function approvalView(a: Awaited<ReturnType<typeof prisma.marginApproval.
     level: asLevel(a.level),
     lowestMargin: a.lowestMargin ?? null,
     basis: a.basis,
+    unitUsaha: unitOf(a.unitUsaha),
+    levelLabel: marginLevelLabel(asLevel(a.level), a.unitUsaha),
     maxDiscount: a.maxDiscount ?? null,
     source: a.source || 'penawaran',
     fupaId: a.fupaId ?? null,
@@ -154,6 +205,7 @@ export function approvalView(a: Awaited<ReturnType<typeof prisma.marginApproval.
     decidedAt: a.decidedAt ? a.decidedAt.toISOString() : null,
     createdAt: a.createdAt.toISOString(),
     // BM: diskon + persentase margin, tanpa HPP. Role lain tanpa HPP: diskon & harga saja.
+    ...(withLines === 'margin' || withLines === true ? {} : { lowestMargin: null }),
     ...(withLines === 'margin'
       ? { lines: (a.items as unknown as (MarginLine & { uraian: string })[]).map((l) => ({ ...l, hpp: null, rfqNo: '' })) }
       : withLines
@@ -190,11 +242,17 @@ export async function fupaDiscountStatus(user: SafeUser, prospectId: string) {
   const st = await marginStatus(user, prospectId, items);
   const level = st.level;
   const all = await prisma.marginApproval.findMany({ where: { prospectId }, orderBy: { createdAt: 'desc' }, take: 20 });
+  // Dihitung ulang di server (st.lines untuk Sales tanpa angka margin).
+  const lowNow = lowestOf(await checkQuoteMargins(prospectId, items, await getOpsRules()));
+  // Persetujuan berbasis margin berlaku bila margin yang disetujui tidak lebih tinggi dari margin sekarang.
   const covers = (a: (typeof all)[number]) =>
-    a.status === 'disetujui' && !!level && levelRank(asLevel(a.level)) >= levelRank(level) && (a.basis !== 'diskon' || (a.maxDiscount ?? -1) >= (st.maxDiscount ?? 0) - 0.05);
+    a.status === 'disetujui' &&
+    !!level &&
+    levelRank(asLevel(a.level)) >= levelRank(level) &&
+    (a.basis === 'margin2' ? lowNow == null || (a.lowestMargin ?? 999) <= lowNow + 0.05 : a.basis !== 'diskon' || (a.maxDiscount ?? -1) >= (st.maxDiscount ?? 0) - 0.05);
   const ok = all.find(covers);
   const latest = ok || all.find((a) => a.source === 'fupa') || all[0] || null;
-  const self = !!level && marginRank(user.role) >= levelRank(level);
+  const self = selfApproves(user, level, unitOf(st.unitUsaha));
   const needs = st.below > 0 && !self && !ok;
   return {
     ...st,

@@ -55,7 +55,7 @@ export const BASE_ROLES: { key: string; label: string; scope: string; note: stri
   { key: 'purchasing', label: 'Purchasing', scope: 'Nasional — dokumen RFQ/FUP A', note: 'UI Purchasing; melihat semua RFQ/FUP A dan prospek.' },
 ];
 export const BUILTIN_ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin', vp: 'VP', gm: 'GM', gmops: 'GM Operation', rm: 'RM', bm: 'BM', salesadmin: 'Admin Sales', sales: 'Sales', purchasing: 'Purchasing', purchasing05: 'PIC Line 05', marketing: 'Product & Marketing',
+  admin: 'Admin', vp: 'VP', gm: 'GM', gmops: 'GM Operation', rm: 'RM', bm: 'BM', salesadmin: 'Admin Sales', sales: 'Sales', purchasing: 'Purchasing', purchasing05: 'Estimator', marketing: 'Product & Marketing',
 };
 
 /**

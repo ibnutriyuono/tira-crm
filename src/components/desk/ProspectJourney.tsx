@@ -14,9 +14,9 @@ import { WORKFLOW_META, fupaAsWorkflowDoc, rfqAsWorkflowDoc, workflowStage } fro
 
 interface JEvent { id: string; type: EventType; tgl: string | null; docNo: string | null; title: string; items: ItemEventLine[]; actorName: string; createdAt: string }
 interface JStatus { at: string; by: string; action: string; summary: string }
-interface JApproval { id: string; nomor: string | null; status: string; level: string; requestedByName: string; decidedByName: string | null; decidedAt: string | null; createdAt: string; lowestMargin: number | null; basis?: string; maxDiscount?: number | null }
+interface JApproval { id: string; nomor: string | null; status: string; level: string; levelLabel?: string; requestedByName: string; decidedByName: string | null; decidedAt: string | null; createdAt: string; lowestMargin: number | null; basis?: string; maxDiscount?: number | null }
 interface JMarginLine { idx: number; margin: number | null; below: boolean; discount?: number | null; hpp?: number | null; price?: number | null; ref?: number | null; refSrc?: 'rfq' | 'stok'; refDesc?: string; perPcs?: boolean; uom?: string; rfqNo: string; kg: number; nilai: number }
-interface JMargin { level: 'margin' | 'full'; minMargin: number; discSe?: number; lines: JMarginLine[]; total: { margin: number | null; checked: number; hpp?: number | null; nilai?: number | null; laba?: number | null } }
+interface JMargin { level: 'margin' | 'full'; minMargin: number; marginSe?: number; lines: JMarginLine[]; total: { margin: number | null; checked: number; hpp?: number | null; nilai?: number | null; laba?: number | null } }
 interface JMsg { id: string; entity: 'prospect' | 'rfq' | 'fupa'; entityId: string; thread: string; author: string; role: string | null; text: string; createdAt: string }
 interface JAct { id: string; tanggal: string; tipe: string; kanal: string | null; hasil: string | null; keterangan: string | null; langkah: string | null; status: string; sumber: string | null; se: string; createdBy: string | null; createdAt: string }
 interface Journey { events: JEvent[]; status: JStatus[]; approvals: JApproval[]; margin: JMargin | null; discussions: JMsg[]; activities: JAct[] }
@@ -98,7 +98,7 @@ export function ProspectJourney({ p, rfqs, fupas }: { p: Prospect; rfqs: Rfq[]; 
     if (!j?.events.some((e) => e.type === 'tawar') && p.tglPenawaran) push(p.tglPenawaran, { title: `${tr('Penawaran')} ${p.penawaranTerkirim ? tr('terkirim') : tr('(pending)')}`, tone: 'steel' });
     if (!j?.events.some((e) => e.type === 'po') && p.tglPO) push(p.tglPO, { title: `PO ${realNo(p.noPo)}`, tone: 'amber' });
     (j?.approvals || []).forEach((a) => {
-      push(a.createdAt, { title: `${a.basis === 'diskon' ? tr('Pengajuan diskon') : tr('Pengajuan margin')} · ${tr('perlu')} ${MARGIN_LEVEL_LABEL[asLevel(a.level)]}`, sub: a.basis === 'diskon' ? (a.maxDiscount != null ? `${tr('diskon terbesar')} ${pct(a.maxDiscount)}` : undefined) : a.lowestMargin != null ? `${tr('margin terendah')} ${pct(a.lowestMargin)}` : undefined, who: a.requestedByName, tone: 'violet' });
+      push(a.createdAt, { title: `${a.basis === 'diskon' ? tr('Pengajuan diskon') : tr('Pengajuan harga')} · ${tr('perlu')} ${a.levelLabel || MARGIN_LEVEL_LABEL[asLevel(a.level)]}`, sub: a.basis === 'diskon' ? (a.maxDiscount != null ? `${tr('diskon terbesar')} ${pct(a.maxDiscount)}` : undefined) : a.lowestMargin != null ? `${tr('margin terendah')} ${pct(a.lowestMargin)}` : undefined, who: a.requestedByName, tone: 'violet' });
       if (a.decidedAt) push(a.decidedAt, { title: a.status === 'disetujui' ? (a.basis === 'diskon' ? tr('Diskon disetujui') : tr('Margin disetujui')) : a.basis === 'diskon' ? tr('Diskon ditolak') : tr('Margin ditolak'), who: a.decidedByName || '', tone: a.status === 'disetujui' ? 'green' : 'rust' });
     });
     myFupas.forEach((f) => {
@@ -159,7 +159,7 @@ export function ProspectJourney({ p, rfqs, fupas }: { p: Prospect; rfqs: Rfq[]; 
         <section className="dk-sec">
           <h4>{m.level === 'full' ? tr('HPP & margin') : tr('Margin')}</h4>
           <div className="dk-mg-note">
-            {tr('Dari jawaban RFQ, atau stok gudang bila belum ada')} · {tr('target')} {m.minMargin}% · {tr('diskon Sales maks.')} {m.discSe ?? 5}%
+            {tr('Dari jawaban RFQ, atau stok gudang bila belum ada')} · {tr('patokan')} {m.minMargin}% · {tr('margin Sales min.')} {m.marginSe ?? 30}%
           </div>
           {!m.lines.some((l) => l.ref != null) ? (
             <div className="muted">{tr('Belum ada harga dari jawaban RFQ atau stok gudang yang cocok dengan item prospek ini.')}</div>

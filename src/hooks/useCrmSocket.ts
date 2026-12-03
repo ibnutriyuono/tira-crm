@@ -1,5 +1,6 @@
 'use client';
 import { canSeeMarginPct } from '@/lib/roles';
+import { scmUnits, unitOf, type CabangUnits } from '@/lib/units';
 
 import { canSeeVendors } from '@/lib/roles';
 import { isPurchasingRoleClient } from '@/lib/doc-lines';
@@ -215,7 +216,7 @@ export function useCrmSocket() {
       if (!me) return;
       if (me.role === 'sales') {
         if ((me.se || '').toUpperCase() !== t.se.toUpperCase()) return;
-      } else if (!allowedInStore('budgetTarget', { id: t.id, cabang: t.cabang, periode: t.periode, amount: t.amount, grossMarginTarget: null, grossMarginResult: null })) return;
+      } else if (!allowedInStore('budgetTarget', { id: t.id, cabang: t.cabang, periode: t.periode, unitUsaha: t.unitUsaha, amount: t.amount, grossMarginTarget: null, grossMarginResult: null })) return;
       st.upsertSeTargets([t]);
     };
     const onSeTargetDelete = ({ id }: { id: string }) => useDataStore.getState().removeSeTargets([id]);
@@ -256,7 +257,7 @@ export function useCrmSocket() {
     };
     // Vendor list is Purchasing data: other roles ignore live vendor events.
     const vendorsAllowed = () => canSeeVendors(useDataStore.getState().currentUser?.role);
-    const onVendorUpsert = (v: Vendor) => vendorsAllowed() && useDataStore.getState().upsertVendor(v);
+    const onVendorUpsert = (v: Vendor) => vendorsAllowed() && scmUnits(useDataStore.getState().currentUser).includes(unitOf(v.unitUsaha)) && useDataStore.getState().upsertVendor(v);
     const onVendorDelete = ({ id }: { id: string }) => useDataStore.getState().removeVendor(id);
     const onVendorBulk = () => vendorsAllowed() && useDataStore.getState().refetchVendors();
 
@@ -272,6 +273,7 @@ export function useCrmSocket() {
 
     const onPurchasingContact = (c: PurchasingContact) => useDataStore.getState().setPurchasingContact(c);
     const onOpsRules = (r: OpsRules) => useDataStore.getState().setOpsRules(r);
+    const onCabangUnits = (m: CabangUnits) => useDataStore.getState().setCabangUnits(m || {});
     const onDatabaseRestored = () => {
       useDataStore.getState().toast('Database dipulihkan oleh admin. Memuat ulang data...', 'info');
       store.bootstrap();
@@ -323,6 +325,7 @@ export function useCrmSocket() {
 
     s.on('purchasingContact:updated', onPurchasingContact);
     s.on('opsRules:updated', onOpsRules);
+    s.on('cabangUnits:updated', onCabangUnits);
     s.on('database:restored', onDatabaseRestored);
 
     return () => {
@@ -364,6 +367,7 @@ export function useCrmSocket() {
       s.off('itemchat:message', onItemChatMessage);
       s.off('purchasingContact:updated', onPurchasingContact);
       s.off('opsRules:updated', onOpsRules);
+      s.off('cabangUnits:updated', onCabangUnits);
       s.off('database:restored', onDatabaseRestored);
     };
   }, []);

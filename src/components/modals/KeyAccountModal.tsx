@@ -45,7 +45,7 @@ interface RosterUser {
   paused?: boolean;
 }
 
-const ROLE_LABEL: Record<string, string> = { vp: 'VP', gm: 'GM', gmops: 'GM Operation', marketing: 'Marketing', rm: 'RM', bm: 'BM', sales: 'Sales', admin: 'Admin', purchasing: 'Purchasing', purchasing05: 'PIC Line 05' };
+const ROLE_LABEL: Record<string, string> = { vp: 'VP', gm: 'GM', gmops: 'GM Operation', marketing: 'Marketing', rm: 'RM', bm: 'BM', sales: 'Sales', admin: 'Admin', purchasing: 'Purchasing', purchasing05: 'Estimator' };
 const rpJt = (n: number | null) => (n == null ? '-' : `Rp ${Math.round(n).toLocaleString('id-ID')} jt`);
 const pctTxt = (n: number | null, sign = false) => (n == null ? '-' : `${sign && n > 0 ? '+' : ''}${Math.round(n)}%`);
 const FLAG_BADGE: Record<KamFlag['level'], string> = { high: 'rust', mid: 'amber', low: 'violet' };

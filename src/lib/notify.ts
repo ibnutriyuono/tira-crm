@@ -58,12 +58,13 @@ export type NotifType =
   | 'kontrak_reminder'
   | 'handover'
   | 'fupb_new'
-  | 'fupb_status';
+  | 'fupb_status'
+  | 'faktur_mismatch';
 
 interface NotifyInput {
   userIds: string[];
   type: NotifType;
-  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'visitTask' | 'visitPlan' | 'announcement' | 'kontrak' | 'handover' | 'fupb';
+  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'visitTask' | 'visitPlan' | 'announcement' | 'kontrak' | 'handover' | 'fupb' | 'salesDashboard';
   entityId: string;
   title: string;
   message: string;
@@ -99,10 +100,20 @@ export async function notify({ userIds, type, entity, entityId, title, message }
  * document company-wide already, so paging them here would be noise for a
  * module they check rather than live in.
  */
-export async function purchasingUserIds(items?: unknown): Promise<string[]> {
-  // PIC Line 05 only hears about documents that contain a Line 05 item.
+export async function purchasingUserIds(items?: unknown, unitUsaha?: unknown): Promise<string[]> {
+  const unit = String(unitUsaha ?? 'TS').trim().toUpperCase();
+  // Unit Tira Andalan Steel: hanya Estimator. Alpha Austenite: Purchasing AA.
+  if (unit === 'TAS') {
+    const rows = await prisma.user.findMany({ where: { pausedAt: null, role: 'purchasing05' }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+  if (unit === 'AA') {
+    const rows = await prisma.user.findMany({ where: { pausedAt: null, role: 'purchasing', unitUsaha: 'AA' }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+  // Tira Steel: Purchasing TS; Estimator (PIC Line 05) hanya untuk dokumen berisi item Line 05.
   const roles: Role[] = itemsHaveLine(items) ? ['purchasing', 'purchasing05'] : ['purchasing'];
-  const rows = await prisma.user.findMany({ where: { pausedAt: null, role: { in: roles } }, select: { id: true } });
+  const rows = await prisma.user.findMany({ where: { pausedAt: null, role: { in: roles }, NOT: { unitUsaha: 'AA' } }, select: { id: true } });
   return rows.map((r) => r.id);
 }
 

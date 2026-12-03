@@ -1,5 +1,6 @@
 'use client';
 
+import { canSeeTeamPerf, hasOwnProfile } from '@/lib/user-profile';
 import { canRunCampaign } from '@/lib/campaign';
 import { canComposeMail } from '@/lib/compose-email';
 import { quotePermAct } from '@/lib/roles';
@@ -117,6 +118,16 @@ export function TopBar() {
             </div>
           </div>
           <LangSwitch dark />
+          {hasOwnProfile(currentUser.role) && (
+            <button className="btn btn-ghost-dark btn-sm" onClick={() => { useUiStore.setState({ userProfileId: null, userProfileReturn: null, userProfilePrev: [] }); openModal('userProfile'); }} title={tr('Rapor kinerja pribadi')}>
+              {tr('Profil Saya')}
+            </button>
+          )}
+          {canSeeTeamPerf(currentUser.role) && (
+            <button className="btn btn-ghost-dark btn-sm" onClick={() => openModal('teamPerf')} title={tr('Profil Sales, BM & Admin Sales dalam cakupan Anda')}>
+              {tr('Kinerja Tim')}
+            </button>
+          )}
           <button className="btn btn-ghost-dark btn-sm" onClick={() => openModal('account')} title={tr("Ubah username, password & email")}>
             {tr("Akun Saya")}
           </button>

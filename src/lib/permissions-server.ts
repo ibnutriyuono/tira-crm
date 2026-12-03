@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { storedRoleOf } from './units';
 import { prisma } from './prisma';
 import { DENIED_MSG, clampPerms, fullPerms, limitReason, normalizePerms, type PermAct, type Perms } from './permissions';
 import type { SafeUser } from './types';
@@ -56,11 +57,15 @@ export async function guard(user: SafeUser, mod: string, act: PermAct): Promise<
  * (role tambahan). Role tambahan disimpan sebagai role = tipe dasarnya dan
  * customRole = key-nya.
  */
-export async function resolveRoleInput(raw: unknown, fallback: string): Promise<{ role: string; customRole: string | null } | { error: string }> {
+export async function resolveRoleInput(raw: unknown, fallback: string, unit?: unknown): Promise<{ role: string; customRole: string | null; unitUsaha: string | null } | { error: string }> {
   const v = String(raw || fallback);
-  if (!v.startsWith('custom:')) return { role: v, customRole: null };
+  // "direktur" / "gmunit" = vp / gm + unit usaha; purchasing + AA = Purchasing Alpha (lib/units.ts).
+  if (!v.startsWith('custom:')) {
+    const st = storedRoleOf(v, unit);
+    return { role: st.role, customRole: null, unitUsaha: st.unitUsaha };
+  }
   const key = v.slice(7);
   const def = (await prisma.roleDef.findUnique({ where: { key } })) as { base: string; builtin: boolean } | null;
   if (!def || def.builtin) return { error: 'Role tidak ditemukan' };
-  return { role: def.base, customRole: key };
+  return { role: def.base, customRole: key, unitUsaha: null };
 }

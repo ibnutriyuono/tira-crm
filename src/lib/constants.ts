@@ -99,7 +99,7 @@ export const AGING_THRESHOLD_DAYS = 14;
 
 export const ROLE_LABELS: Record<string, string> = {
   purchasing: 'Purchasing',
-  purchasing05: 'PIC Line 05',
+  purchasing05: 'Estimator',
   admin: 'Admin',
   vp: 'VP',
   gm: 'GM',
@@ -121,7 +121,7 @@ export const BROADCAST_ROLE_OPTIONS = [
   { v: 'vp', l: 'VP (Vice President)' },
   { v: 'marketing', l: 'Product & Marketing' },
   { v: 'purchasing', l: 'Purchasing' },
-  { v: 'purchasing05', l: 'PIC Line 05 (Purchasing fabrikasi)' },
+  { v: 'purchasing05', l: 'Estimator (dulu PIC Line 05 — fabrikasi)' },
   { v: 'admin', l: 'Admin' },
 ];
 

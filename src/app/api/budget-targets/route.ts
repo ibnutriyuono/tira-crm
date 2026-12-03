@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { emitCrmEvent } from '@/lib/socket';
 import { notifyBranchTargetSet, periodeLabel } from '@/lib/se-target-server';
 import { guard } from '@/lib/permissions-server';
+import { unitOf } from '@/lib/units';
 
 export async function GET() {
   const user = await requireUser();
@@ -26,10 +27,11 @@ export async function PUT(req: Request) {
   const body = await req.json().catch(() => null);
   const cabang = String(body?.cabang || '').trim().toUpperCase();
   const periode = String(body?.periode || '').trim();
+  const unitUsaha = unitOf(body?.unitUsaha);
   if (!cabang || !/^\d{4}-\d{2}$/.test(periode)) {
     return NextResponse.json({ error: 'Cabang dan periode (YYYY-MM) wajib diisi' }, { status: 400 });
   }
-  if (!(await canEditBudgetTarget(user, cabang))) {
+  if (!(await canEditBudgetTarget(user, cabang, unitUsaha))) {
     return NextResponse.json({ error: 'Anda tidak berhak mengubah target cabang ini.' }, { status: 403 });
   }
 
@@ -50,8 +52,8 @@ export async function PUT(req: Request) {
   const gmResult = body?.grossMarginResult === undefined ? undefined : body.grossMarginResult === null ? null : num(body.grossMarginResult);
 
   const budgetTarget = await prisma.budgetTarget.upsert({
-    where: { cabang_periode: { cabang, periode } },
-    create: { cabang, periode, amount: amount ?? 0, grossMarginTarget: gmTarget ?? null, grossMarginResult: gmResult ?? null },
+    where: { cabang_periode_unitUsaha: { cabang, periode, unitUsaha } },
+    create: { cabang, periode, unitUsaha, amount: amount ?? 0, grossMarginTarget: gmTarget ?? null, grossMarginResult: gmResult ?? null },
     update: { ...(amount !== undefined ? { amount, fromAnnual: false } : {}), ...(gmTarget !== undefined ? { grossMarginTarget: gmTarget } : {}), ...(gmResult !== undefined ? { grossMarginResult: gmResult } : {}) },
   });
 
@@ -63,7 +65,7 @@ export async function PUT(req: Request) {
     action: 'update',
     entity: 'budget',
     entityId: budgetTarget.id,
-    summary: `Menetapkan target ${cabang} periode ${periode}`,
+    summary: `Menetapkan target ${cabang} ${unitUsaha} periode ${periode}`,
   });
   return NextResponse.json({ budgetTarget });
 }

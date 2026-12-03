@@ -7,6 +7,7 @@ import { prisma } from './prisma';
 import { activityOwner } from './sales-activity';
 import type { SafeUser } from './types';
 import { isBranchRole, isGmLevel, isOpsLead } from './roles';
+import { isUnitRestricted, unitOf, userUnits } from './units';
 
 export const SESSION_COOKIE = 'crm_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -34,7 +35,7 @@ async function verifySessionToken(token: string): Promise<string | null> {
   }
 }
 
-export function toSafeUser(u: { id: string; username: string; name: string; role: string; customRole?: string | null; se: string | null; cabang: string | null; reg: number | null; email?: string | null; mustChangePassword?: boolean; signatureAt?: Date | null; pausedAt?: Date | null; pausedReason?: string | null; pausedBy?: string | null }): SafeUser {
+export function toSafeUser(u: { id: string; username: string; name: string; role: string; customRole?: string | null; se: string | null; cabang: string | null; reg: number | null; unitUsaha?: string | null; email?: string | null; mustChangePassword?: boolean; signatureAt?: Date | null; pausedAt?: Date | null; pausedReason?: string | null; pausedBy?: string | null }): SafeUser {
   return {
     id: u.id,
     username: u.username,
@@ -44,6 +45,7 @@ export function toSafeUser(u: { id: string; username: string; name: string; role
     se: u.se,
     cabang: u.cabang,
     reg: u.reg,
+    unitUsaha: u.unitUsaha ?? null,
     email: u.email ?? null,
     mustChangePassword: !!u.mustChangePassword,
     signatureAt: u.signatureAt ? u.signatureAt.toISOString() : null,
@@ -105,8 +107,27 @@ export function isPurchasingRole(role: string | null | undefined): boolean {
 /** A filter that matches no row — the safe default for a role without access. */
 const NONE = { id: '__none__' };
 
+/**
+ * Filter unit usaha (lib/units.ts) untuk user yang dibatasi ke sebagian unit
+ * (GM = TS, Direktur / GM unit = unitnya, Purchasing AA, GM Operation = TS+TAS).
+ * Null = tanpa batas unit.
+ */
+export function unitScopeWhere(user: SafeUser, field = 'unitUsaha') {
+  return isUnitRestricted(user) ? { [field]: { in: userUnits(user) as string[] } } : null;
+}
+
+/** Gabungkan cakupan peran dengan cakupan unit. */
+function withUnit<T extends object>(user: SafeUser, base: T): T | { AND: object[] } {
+  const u = unitScopeWhere(user);
+  return u ? { AND: [base, u] } : base;
+}
+
 /** Mirrors the original app's per-role data scoping (getFiltered()'s role branch). */
 export function prospectScopeWhere(user: SafeUser) {
+  return withUnit(user, prospectRoleScope(user));
+}
+
+function prospectRoleScope(user: SafeUser) {
   if (user.role === 'sales') return { se: { equals: user.se || '', mode: 'insensitive' as const } };
   if (isBranchRole(user.role)) return { cabang: { equals: user.cabang || '__none__', mode: 'insensitive' as const } };
   if (user.role === 'rm') return { reg: user.reg ?? -1 };
@@ -182,13 +203,13 @@ export async function customerScopeWhere(user: SafeUser) {
 }
 
 export async function budgetTargetScopeWhere(user: SafeUser) {
-  return cabangOnlyScopeWhere(user, 'cabang');
+  return withUnit(user, await cabangOnlyScopeWhere(user, 'cabang'));
 }
 
 /** Target per SE: Sales hanya miliknya sendiri; BM/RM/GM per cakupan cabang. */
 export async function seTargetScopeWhere(user: SafeUser) {
   if (user.role === 'sales') return { se: { equals: user.se || '__none__', mode: 'insensitive' as const } };
-  return cabangOnlyScopeWhere(user, 'cabang');
+  return withUnit(user, await cabangOnlyScopeWhere(user, 'cabang'));
 }
 
 /**
@@ -237,10 +258,21 @@ export async function docScopeWhere(
   user: SafeUser,
   fields: { cabangField?: string; requestedByField?: string; regField?: string; table?: 'rfq' | 'fupa' } = {},
 ) {
+  // Estimator (purchasing05): semua dokumen unit TAS + dokumen lain yang berisi item Line 05.
+  if (user.role === 'purchasing05') {
+    return { status: { not: 'Draft' }, OR: [{ unitUsaha: 'TAS' }, { id: { in: await line05DocIds(fields.table || 'rfq') } }] };
+  }
+  return withUnit(user, await docRoleScope(user, fields));
+}
+
+async function docRoleScope(
+  user: SafeUser,
+  fields: { cabangField?: string; requestedByField?: string; regField?: string; table?: 'rfq' | 'fupa' } = {},
+) {
   const { cabangField = 'cabang', requestedByField = 'requestedBy', regField = 'reg', table = 'rfq' } = fields;
 
   // Purchasing hanya menerima dokumen yang sudah "Kirim ke Purchasing" (bukan Draft).
-  if (user.role === 'purchasing05') return { id: { in: await line05DocIds(table) }, status: { not: 'Draft' } };
+  // (Estimator / purchasing05 ditangani di docScopeWhere.)
   if (user.role === 'purchasing') return { status: { not: 'Draft' } };
 
   if (user.role === 'sales') {
@@ -278,6 +310,8 @@ export async function docScopeWhere(
  * than inheriting gm/admin's open access by accident.
  */
 export async function salesPlanScopeWhere(user: SafeUser) {
+  // Rencana Penjualan satu per Sales per bulan (berisi baris semua unit) —
+  // pimpinan unit tetap membacanya; pemilahan per unit di tampilan.
   if (user.role === 'admin' || isGmLevel(user.role)) return {};
   if (user.role === 'sales') {
     return { se: { equals: user.se || '', mode: 'insensitive' as const } };
@@ -345,14 +379,16 @@ export function canEditPurchasing(user: SafeUser) {
  * Purchasing work on one RFQ / FUP A: Purchasing and Admin on any document,
  * the PIC Line 05 only on documents that contain a Line 05 item.
  */
-export function canWorkDoc(user: SafeUser, items: unknown) {
-  if (user.role === 'purchasing05') return itemsHaveLine(items);
+export function canWorkDoc(user: SafeUser, items: unknown, unitUsaha?: unknown) {
+  if (user.role === 'purchasing05') return unitOf(unitUsaha) === 'TAS' || itemsHaveLine(items);
+  if (user.role === 'purchasing' && !userUnits(user).includes(unitOf(unitUsaha))) return false;
   return user.role === 'purchasing' || user.role === 'admin';
 }
 
 /** Who may fill in the purchasing answer on an RFQ / FUP A. */
-export function canEditRfqAnswer(user: SafeUser, items?: unknown) {
-  if (user.role === 'purchasing05') return itemsHaveLine(items);
+export function canEditRfqAnswer(user: SafeUser, items?: unknown, unitUsaha?: unknown) {
+  if (user.role === 'purchasing05') return unitOf(unitUsaha) === 'TAS' || itemsHaveLine(items);
+  if (!userUnits(user).includes(unitOf(unitUsaha))) return false;
   return user.role === 'purchasing' || user.role === 'admin' || user.role === 'gm' || isOpsLead(user.role);
 }
 
@@ -362,21 +398,24 @@ export function canEditRfqAnswer(user: SafeUser, items?: unknown) {
  * access they already had.
  */
 export async function docVisibleTo(user: SafeUser, ref: { rfqId?: string | null; fupaId?: string | null }): Promise<boolean> {
-  if (user.role !== 'purchasing05') return true;
+  if (user.role !== 'purchasing05' && !isUnitRestricted(user)) return true;
+  if (!ref.rfqId && !ref.fupaId) return user.role !== 'purchasing05';
   const doc = ref.rfqId
-    ? await prisma.rfq.findUnique({ where: { id: ref.rfqId }, select: { items: true } })
-    : ref.fupaId
-      ? await prisma.fupa.findUnique({ where: { id: ref.fupaId }, select: { items: true } })
-      : null;
-  return !!doc && itemsHaveLine(doc.items);
+    ? await prisma.rfq.findUnique({ where: { id: ref.rfqId }, select: { items: true, unitUsaha: true } })
+    : await prisma.fupa.findUnique({ where: { id: ref.fupaId as string }, select: { items: true, unitUsaha: true } });
+  if (!doc) return false;
+  if (user.role === 'purchasing05') return unitOf(doc.unitUsaha) === 'TAS' || itemsHaveLine(doc.items);
+  return userUnits(user).includes(unitOf(doc.unitUsaha));
 }
 
 /**
  * Who may set a branch's sales target. rm is limited to branches in their own
  * region, resolved through the prospect data (a branch has no standalone row).
  */
-export async function canEditBudgetTarget(user: SafeUser, cabang: string): Promise<boolean> {
+export async function canEditBudgetTarget(user: SafeUser, cabang: string, unitUsaha: unknown = 'TS'): Promise<boolean> {
   const target = (cabang || '').toUpperCase();
+  // Target per unit: GM (TS), Direktur / GM unit (unitnya), VP Steel & Admin (semua).
+  if (!userUnits(user).includes(unitOf(unitUsaha))) return false;
   if (user.role === 'admin' || isGmLevel(user.role)) return true;
   if (user.role === 'rm') {
     // Resolved here rather than taken as an optional argument: the previous

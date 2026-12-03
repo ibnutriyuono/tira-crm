@@ -2,6 +2,8 @@ export type Role = 'admin' | 'vp' | 'gm' | 'gmops' | 'rm' | 'bm' | 'sales' | 'pu
 
 export interface SafeUser {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Akun: unit pimpinan / purchasing; kosong = VP Steel / GM TS / Purchasing TS. */
+  unitUsaha?: string | null;
   username: string;
   name: string;
   role: Role;
@@ -38,6 +40,8 @@ export interface Material {
 
 export interface Prospect {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   reg: number | null;
   cabang: string | null;
   se: string | null;
@@ -178,6 +182,8 @@ export type PurchDocType = 'RFQ' | 'FUPA';
 
 export interface Fupa {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   noFupa: string | null;
   tglFupa: string | null;
   sourceRfqId: string | null;
@@ -210,6 +216,8 @@ export interface Fupa {
 
 export interface Rfq {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   noRfq: string | null;
   tglRfq: string | null;
   cabang: string | null;
@@ -241,6 +249,8 @@ export interface Rfq {
 
 export interface Vendor {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   nama: string;
   pic: string | null;
   wa: string | null;
@@ -332,6 +342,8 @@ export interface ChatConversation {
 
 export interface BudgetTarget {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   cabang: string;
   periode: string;
   amount: number;
@@ -343,6 +355,8 @@ export interface BudgetTarget {
 
 export interface SeTarget {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   se: string;
   cabang: string;
   periode: string;
@@ -353,6 +367,8 @@ export interface SeTarget {
 
 export interface AnnualTarget {
   id: string;
+  /** Unit usaha (lib/units.ts): TS | TAS | AA. Kosong = TS (data lama). */
+  unitUsaha?: string | null;
   cabang: string;
   year: string;
   amount: number;
@@ -406,13 +422,14 @@ export type NotificationType =
   | 'kontrak_reminder'
   | 'handover'
   | 'fupb_new'
-  | 'fupb_status';
+  | 'fupb_status'
+  | 'faktur_mismatch';
 
 export interface AppNotification {
   id: string;
   userId: string;
   type: NotificationType;
-  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'announcement' | 'visitTask' | 'visitPlan' | 'kontrak' | 'handover' | 'fupb';
+  entity: 'rfq' | 'fupa' | 'visitTrip' | 'prospect' | 'target' | 'activity' | 'issue' | 'announcement' | 'visitTask' | 'visitPlan' | 'kontrak' | 'handover' | 'fupb' | 'salesDashboard';
   entityId: string;
   title: string;
   message: string;

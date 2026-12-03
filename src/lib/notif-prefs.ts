@@ -24,6 +24,7 @@ export const NOTIF_CATEGORIES: NotifCategory[] = [
   { key: 'trip', label: 'Perjalanan dinas', hint: 'perlu persetujuan, disetujui/ditolak, ikut sebagai peserta', def: 'langsung', types: ['trip_submitted', 'trip_approved', 'trip_rejected', 'trip_scheduled', 'trip_cancelled'] },
   { key: 'target', label: 'Target', hint: 'target cabang perlu dibagi, target Sales ditetapkan', def: 'ringkasan', types: ['target_allocate', 'target_assigned'] },
   { key: 'admin', label: 'Antrian Admin', hint: 'tugas faktur & dokumen PO/DO', def: 'ringkasan', types: ['admin_task'] },
+  { key: 'faktur', label: 'Faktur CRM vs Sales Dashboard', hint: 'DO terfaktur di CRM tidak sama dengan file Sales Dashboard (Sage) per cabang per bulan', def: 'langsung', types: ['faktur_mismatch'] },
   { key: 'ops', label: 'Eskalasi Operation & persetujuan margin', hint: 'RFQ belum dijawab, persetujuan margin VP diajukan / diputuskan', def: 'langsung', types: ['ops_escalated', 'margin_request', 'margin_decided'] },
   { key: 'kontrak', label: 'Kontrak harga customer', hint: 'persetujuan kontrak, keputusan, kontrak akan habis, harga vendor material baru', def: 'langsung', types: ['kontrak_request', 'kontrak_decided', 'kontrak_reminder'] },
   { key: 'handover', label: 'Serah terima Sales', hint: 'customer & prospek yang diserahkan kepada Anda, serah terima di cabang Anda, pembatalan', def: 'langsung', types: ['handover'] },

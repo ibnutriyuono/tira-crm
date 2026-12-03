@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { asLevel, marginLevelLabel } from '@/lib/margin-tier';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { getProspectMaterials, num } from '@/lib/format';
 import { checkQuoteMargins, type QuoteLineIn } from '@/lib/margin-check';
@@ -55,7 +56,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     prisma.marginApproval.findMany({
       where: { prospectId: id },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, nomor: true, status: true, level: true, requestedByName: true, decidedByName: true, decidedAt: true, createdAt: true, lowestMargin: true, basis: true, maxDiscount: true },
+      select: { id: true, nomor: true, status: true, level: true, requestedByName: true, decidedByName: true, decidedAt: true, createdAt: true, lowestMargin: true, basis: true, maxDiscount: true, unitUsaha: true },
     }),
     // Diskusi: thread prospek + RFQ / FUP A terkait yang boleh dilihat user ini.
     prisma.itemMessage.findMany({
@@ -85,7 +86,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     /** Target margin (sama dengan margin saran harga stok). */
     minMargin: number;
     /** Batas diskon Sales dari harga jual Purchasing. */
-    discSe: number;
+    marginSe: number;
     lines: { idx: number; margin: number | null; below: boolean; discount: number | null; hpp?: number | null; price?: number | null; ref?: number | null; refSrc?: 'rfq' | 'stok'; refDesc?: string; perPcs?: boolean; uom?: string; rfqNo: string; kg: number; nilai: number }[];
     total: { margin: number | null; checked: number; hpp?: number | null; nilai?: number | null; laba?: number | null };
   } = null;
@@ -103,7 +104,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       hargaKg: num(r.hargaKg),
       harga: isFabRow(r) ? num(r.hargaUnit) : num(r.hargaKg) * rowBeratPc(r),
     }));
-    const checked = await checkQuoteMargins(id, quote, rules.discSe);
+    const checked = await checkQuoteMargins(id, quote, rules);
     let sumHpp = 0;
     let sumNilai = 0;
     let n = 0;
@@ -126,7 +127,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     margin = {
       level: full ? 'full' : 'margin',
       minMargin: rules.stockMarginPct,
-      discSe: rules.discSe,
+      marginSe: rules.marginSe,
       lines,
       total: full ? { margin: tot, checked: n, hpp: sumHpp || null, nilai: sumNilai || null, laba: sumHpp ? sumNilai - sumHpp : null } : { margin: tot, checked: n },
     };
@@ -137,7 +138,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     status: logs.map((l) => ({ at: l.createdAt, by: l.actorName, action: l.action, summary: l.summary })),
     discussions: msgs.map((m) => ({ id: m.id, entity: m.entity, entityId: m.entityId, thread: threadLabel.get(`${m.entity}:${m.entityId}`) || m.entity, author: m.author, role: m.role, text: m.text, createdAt: m.createdAt })),
     activities: acts,
-    approvals: approvals.map((a) => ({ ...a, lowestMargin: full || marginOnly ? a.lowestMargin : null })),
+    approvals: approvals.map((a) => ({ ...a, levelLabel: marginLevelLabel(asLevel(a.level), a.unitUsaha), lowestMargin: full || marginOnly ? a.lowestMargin : null })),
     margin,
   });
 }

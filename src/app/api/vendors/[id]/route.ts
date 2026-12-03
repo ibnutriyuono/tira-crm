@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { scmUnits, unitOf } from '@/lib/units';
 import { diffFields, logActivity, VENDOR_FIELD_LABELS } from '@/lib/activity';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { canEditPurchasing } from '@/lib/auth';
@@ -21,7 +22,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (body.action !== 'avl') return NextResponse.json({ error: 'Aksi tidak dikenal' }, { status: 400 });
   const v = await prisma.vendor.findUnique({ where: { id } });
-  if (!v) return NextResponse.json({ error: 'Vendor tidak ditemukan' }, { status: 404 });
+  if (!v || !scmUnits(user).includes(unitOf(v.unitUsaha))) return NextResponse.json({ error: 'Vendor tidak ditemukan' }, { status: 404 });
   const status = String(body.status || '');
   const alasan = String(body.alasan || '').trim().slice(0, 300);
   const boss = canApproveVendor(user.role);
@@ -55,7 +56,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (!nama) return NextResponse.json({ error: 'Nama vendor wajib diisi' }, { status: 400 });
 
   const existing = await prisma.vendor.findUnique({ where: { id } });
-  if (!existing) return NextResponse.json({ error: 'Vendor tidak ditemukan' }, { status: 404 });
+  if (!existing || !scmUnits(user).includes(unitOf(existing.unitUsaha))) return NextResponse.json({ error: 'Vendor tidak ditemukan' }, { status: 404 });
 
   const vendor = await prisma.vendor.update({
     where: { id },
@@ -94,7 +95,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
 
   const existing = await prisma.vendor.findUnique({ where: { id } });
-  if (!existing) return NextResponse.json({ error: 'Vendor tidak ditemukan' }, { status: 404 });
+  if (!existing || !scmUnits(user).includes(unitOf(existing.unitUsaha))) return NextResponse.json({ error: 'Vendor tidak ditemukan' }, { status: 404 });
 
   // Quotations reference the vendor with onDelete: Restrict — purchasing history
   // must survive. Explain that instead of letting the FK raise a 500.

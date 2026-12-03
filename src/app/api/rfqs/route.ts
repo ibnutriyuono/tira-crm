@@ -1,4 +1,5 @@
 import { resolveRfqProspect } from '@/lib/rfq-prospect';
+import { unitOf } from '@/lib/units';
 import { docForRole } from '@/lib/rfq-price';
 import { normalizeItemLines } from '@/lib/format';
 import type { Prisma } from '@prisma/client';
@@ -78,7 +79,7 @@ export async function POST(req: Request) {
   const prospectId = linked.prospectId;
   // Denormalize the region from the source prospect so rm-scoped queries can
   // filter on the RFQ alone; fall back to the acting user's own region.
-  const sourceProspect = prospectId ? await prisma.prospect.findUnique({ where: { id: prospectId }, select: { reg: true } }) : null;
+  const sourceProspect = prospectId ? await prisma.prospect.findUnique({ where: { id: prospectId }, select: { reg: true, unitUsaha: true } }) : null;
 
   // Without a source prospect, derive the region from the branch so the row
   // never lands with a NULL reg (which would hide it from its own RM).
@@ -88,6 +89,8 @@ export async function POST(req: Request) {
   if (reg == null) reg = user.reg ?? null;
 
   const dataDasar = {
+    // Unit usaha ikut prospeknya (TAS → Estimator, AA → Purchasing AA).
+    unitUsaha: sourceProspect?.unitUsaha || unitOf(body?.unitUsaha),
     tglRfq: body?.tglRfq || '',
     cabang,
     reg,
@@ -131,7 +134,7 @@ export async function POST(req: Request) {
   });
   if (rfq.status === 'Terkirim') {
     await notify({
-      userIds: await purchasingUserIds(rfq.items),
+      userIds: await purchasingUserIds(rfq.items, rfq.unitUsaha),
       type: 'rfq_new',
       entity: 'rfq',
       entityId: rfq.id,

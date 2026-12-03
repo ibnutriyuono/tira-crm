@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import { diffFields, FUPA_FIELD_LABELS, logActivity } from '@/lib/activity';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { canEditPurchasing, docScopeWhere } from '@/lib/auth';
-import { itemsHaveLine } from '@/lib/doc-lines';
+import { docAllowedFor, itemsHaveLine } from '@/lib/doc-lines';
 import { prisma } from '@/lib/prisma';
 import { notifyFupaSubmitted } from '@/lib/fupa-notify';
 import { emitCrmEvent } from '@/lib/socket';
@@ -38,7 +38,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const existing = await prisma.fupa.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
-  if (user.role === 'purchasing05' && !itemsHaveLine(existing.items)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
+  if (!docAllowedFor(user, existing)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
 
   const body = await req.json().catch(() => null);
   // Diskon harga PO di atas batas Sales perlu persetujuan (BM / GM / VP) sebelum ke Purchasing.
@@ -73,7 +73,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (existing.status !== 'Terkirim' && fupa.status === 'Terkirim') {
     await notifyFupaSubmitted(user, fupa);
     await notify({
-      userIds: await purchasingUserIds(fupa.items),
+      userIds: await purchasingUserIds(fupa.items, fupa.unitUsaha),
       type: 'fupa_new',
       entity: 'fupa',
       entityId: fupa.id,
@@ -95,7 +95,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const existing = await prisma.fupa.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
-  if (user.role === 'purchasing05' && !itemsHaveLine(existing.items)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
+  if (!docAllowedFor(user, existing)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
 
   // Opening the detail is what moves a FUP A to stage 2 "Diterima" — stamped
   // once, and only for Purchasing/Admin.
@@ -220,7 +220,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
 
   const existing = await prisma.fupa.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
-  if (user.role === 'purchasing05' && !itemsHaveLine(existing.items)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
+  if (!docAllowedFor(user, existing)) return NextResponse.json({ error: 'FUP A tidak ditemukan' }, { status: 404 });
 
   await prisma.fupa.delete({ where: { id } });
   // Clear the promoted-to pointer so the source RFQ stops claiming a FUP A.

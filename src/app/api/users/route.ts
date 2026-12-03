@@ -28,9 +28,9 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const username = String(body?.username || '').trim().toLowerCase();
   const name = String(body?.name || '').trim();
-  const resolved = await resolveRoleInput(body?.role, 'sales');
+  const resolved = await resolveRoleInput(body?.role, 'sales', body?.unitUsaha);
   if ('error' in resolved) return NextResponse.json({ error: resolved.error }, { status: 400 });
-  const { role, customRole } = resolved;
+  const { role, customRole, unitUsaha } = resolved;
   const password = String(body?.password || '');
 
   if (!username || !name) return NextResponse.json({ error: 'Username dan nama wajib diisi' }, { status: 400 });
@@ -50,6 +50,7 @@ export async function POST(req: Request) {
       name,
       role: role as Role,
       customRole,
+      unitUsaha,
       se: String(body?.se || '').trim().toUpperCase(),
       cabang: String(body?.cabang || '').trim().toUpperCase(),
       reg: body?.reg ? Number(body.reg) : null,

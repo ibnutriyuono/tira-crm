@@ -8,6 +8,7 @@ import { validEmail } from '@/lib/notif-prefs';
 import { useDataStore } from '@/store/useDataStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { SafeUser } from '@/lib/types';
+import { formRoleOf } from '@/lib/units';
 
 import { useT } from '@/store/useLangStore';
 export function UserFormModal() {
@@ -33,6 +34,7 @@ export function UserFormModal() {
   const [cabang, setCabang] = useState('');
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
+  const [unitUsaha, setUnitUsaha] = useState('');
   const [busy, setBusy] = useState(false);
   // Role tambahan dari Kelola Role (nilai "custom:<key>").
   const [customRoles, setCustomRoles] = useState<{ key: string; label: string; base: string }[]>([]);
@@ -54,7 +56,8 @@ export function UserFormModal() {
     if (editing) {
       setUsername(editing.username);
       setName(editing.name);
-      setRole(editing.customRole ? `custom:${editing.customRole}` : editing.role);
+      setRole(editing.customRole ? `custom:${editing.customRole}` : formRoleOf(editing.role, editing.unitUsaha));
+      setUnitUsaha(editing.unitUsaha || '');
       setReg(editing.reg ? String(editing.reg) : '');
       setSe(editing.se || '');
       setCabang(editing.cabang || '');
@@ -63,6 +66,7 @@ export function UserFormModal() {
       setUsername('');
       setName('');
       setRole('sales');
+      setUnitUsaha('');
       setReg('');
       setSe('');
       setCabang('');
@@ -84,7 +88,7 @@ export function UserFormModal() {
 
     setBusy(true);
     if (email.trim() && !validEmail(email.trim())) return toast('Format email tidak valid', 'error');
-    const payload = { username: uname, name: nm, role, reg: reg || null, se: se.trim().toUpperCase(), cabang: cabang.trim().toUpperCase(), email: email.trim().toLowerCase(), password: password || undefined };
+    const payload = { username: uname, name: nm, role, unitUsaha: unitUsaha || null, reg: reg || null, se: se.trim().toUpperCase(), cabang: cabang.trim().toUpperCase(), email: email.trim().toLowerCase(), password: password || undefined };
     try {
       const { user } = userEditId ? await api.put<{ user: SafeUser }>(`/api/users/${userEditId}`, payload) : await api.post<{ user: SafeUser }>('/api/users', payload);
       upsertUser(user);
@@ -141,12 +145,14 @@ export function UserFormModal() {
             <option value="bm">{tr("BM (Branch Manager)")}</option>
             <option value="salesadmin">{tr("Admin Sales (satu cabang)")}</option>
             <option value="rm">{tr("RM (Regional Manager)")}</option>
-            <option value="gm">{tr("GM (General Manager)")}</option>
+            <option value="gm">{tr("GM (General Manager) — Tira Steel")}</option>
+            <option value="gmunit">{tr("GM unit — GM TAS / GM AA")}</option>
             <option value="gmops">{tr("GM Operation (Purchasing, IPC, gudang)")}</option>
-            <option value="vp">{tr("VP (seluruh divisi)")}</option>
+            <option value="vp">{tr("VP Steel (seluruh unit)")}</option>
+            <option value="direktur">{tr("Direktur unit — TAS / AA")}</option>
             <option value="marketing">{tr("Product & Marketing (nasional, hanya baca + lead)")}</option>
-            <option value="purchasing">{tr("Purchasing")}</option>
-            <option value="purchasing05">{tr("PIC Line 05 (Purchasing fabrikasi)")}</option>
+            <option value="purchasing">{tr("Purchasing (TS, atau AA)")}</option>
+            <option value="purchasing05">{tr("Estimator (dulu PIC Line 05) — fabrikasi")}</option>
             <option value="admin">{tr("Admin")}</option>
             {customRoles.length > 0 && (
               <optgroup label={tr("Role tambahan (Kelola Role)")}>
@@ -159,6 +165,16 @@ export function UserFormModal() {
             )}
           </select>
         </div>
+        {(role === 'direktur' || role === 'gmunit' || role === 'purchasing') && (
+          <div>
+            <label>{tr("Unit usaha")}</label>
+            <select value={role === 'purchasing' ? (unitUsaha === 'AA' ? 'AA' : '') : unitUsaha === 'AA' ? 'AA' : 'TAS'} onChange={(e) => setUnitUsaha(e.target.value)}>
+              {role === 'purchasing' && <option value="">{tr("Tira Steel (TS)")}</option>}
+              {role !== 'purchasing' && <option value="TAS">{tr("Tira Andalan Steel (TAS)")}</option>}
+              <option value="AA">{tr("Alpha Austenite (AA)")}</option>
+            </select>
+          </div>
+        )}
         <div>
           <label>{tr("Regional")}</label>
           <select value={reg} onChange={(e) => setReg(e.target.value)}>
@@ -196,7 +212,7 @@ export function UserFormModal() {
         </div>
       </div>
       <div className="import-summary" style={{ marginTop: 14 }}>
-        {tr("Cakupan data per role:")} <b>{tr("Sales")}</b> {tr("— isi Kode SE (hanya melihat prospek miliknya).")} <b>BM</b> {tr("— isi Cabang (melihat semua sales di cabangnya).")} <b>{tr("Admin Sales")}</b> {tr("— wajib isi Cabang (satu cabang): melihat data cabangnya, mengisi prospek/PO/DO, RFQ/FUP A dan customer atas nama Sales, serta menandai DO terfaktur (tanggal & no faktur); tidak mengubah target, rencana, aktivitas, perjalanan dinas, maupun user.")} <b>RM</b> {tr("— isi Regional (melihat semua cabang di regionalnya).")} <b>{tr("Purchasing")}</b> {tr("— melihat seluruh prospek dan RFQ/FUP A, serta mengelola vendor dan penawaran.")} <b>{tr("PIC Line 05")}</b> {tr("— membuka UI Purchasing, tetapi hanya melihat dan mengerjakan RFQ/FUP A yang berisi material Line 05 (fabrikasi); tidak melihat prospek.")} <b>GM</b> {tr("&")} <b>{tr("Admin")}</b> {tr("— melihat seluruh data, field lain tidak perlu diisi.")}
+        {tr("Cakupan data per role:")} <b>{tr("Sales")}</b> {tr("— isi Kode SE (hanya melihat prospek miliknya).")} <b>BM</b> {tr("— isi Cabang (melihat semua sales di cabangnya).")} <b>{tr("Admin Sales")}</b> {tr("— wajib isi Cabang (satu cabang): melihat data cabangnya, mengisi prospek/PO/DO, RFQ/FUP A dan customer atas nama Sales, serta menandai DO terfaktur (tanggal & no faktur); tidak mengubah target, rencana, aktivitas, perjalanan dinas, maupun user.")} <b>RM</b> {tr("— isi Regional (melihat semua cabang di regionalnya).")} <b>{tr("Purchasing")}</b> {tr("— melihat seluruh prospek dan RFQ/FUP A, serta mengelola vendor dan penawaran.")} <b>{tr("Estimator")}</b> {tr("— membuka UI Purchasing, mengerjakan semua RFQ/FUP A unit Tira Andalan Steel dan dokumen yang berisi material Line 05 (fabrikasi); tidak melihat prospek.")} <b>GM</b> {tr("— data Tira Steel.")} <b>{tr("Direktur / GM unit")}</b> {tr("— hak seperti VP / GM, hanya untuk unitnya (TAS atau AA), semua cabang.")} <b>{tr("VP Steel")}</b> {tr("&")} <b>{tr("Admin")}</b> {tr("— melihat seluruh data, field lain tidak perlu diisi.")}
       </div>
     </Modal>
   );

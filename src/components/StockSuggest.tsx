@@ -311,31 +311,35 @@ function DiscountPanel({ saran, unit, cabang }: { saran: number; unit: string; c
       live = false;
     };
   }, [cabang]);
-  const rank = marginRank(me?.role);
+  const rank = marginRank(me?.role, me?.unitUsaha);
   const myIdx = rank >= 4 ? 3 : rank >= 3 ? 2 : rank >= 1 ? 1 : 0;
+  // Persen margin hanya untuk role yang boleh melihatnya; Sales cukup batas harganya.
+  const showPct = canSeeMarginPct(me?.role);
   const names = (k: string) => (who ? (who[k] || []).map((a) => (a.label && a.label !== k.toUpperCase() ? `${a.name} (${a.label})` : a.name)).join(', ') || '–' : '…');
+  // Harga minimum per jenjang dari saran harga (= HPP ÷ (1 − patokan)):
+  // harga untuk margin m = saran × (1 − patokan) ÷ (1 − m).
+  const priceAt = (m: number) => Math.ceil((saran * (1 - rules.stockMarginPct / 100)) / (1 - m / 100));
   const tiers: [number, string, string][] = [
-    [rules.discSe, tr('Sales (SE)'), tr('tanpa persetujuan')],
-    [rules.discBm, 'BM', names('bm')],
-    [rules.discGm, 'GM', names('gm')],
-    [rules.discVp, 'VP', names('vp')],
+    [rules.marginSe, tr('Sales (SE)'), tr('tanpa persetujuan')],
+    [rules.marginBm, 'BM', names('bm')],
+    [rules.marginGm, 'GM', names('gm')],
+    [0, 'VP', names('vp')],
   ];
   const myLimit = tiers[myIdx][0];
-  const min = (d: number) => rp(Math.ceil((saran * (100 - d)) / 100));
   return (
     <div className="stk-disc">
       <div className="stk-disc-grid">
-        {tiers.map(([d, role, acc], i) => (
+        {tiers.map(([m, role, acc], i) => (
           <div key={i} className={`stk-disc-row${i === myIdx ? ' mine' : ''}`}>
-            <span>≤ {d}%</span>
-            <span className="mono">≥ {min(d)}/{unit}</span>
+            <span>{showPct ? `≥ ${m}%` : ''}</span>
+            <span className="mono">{i === 3 ? `< ${rp(priceAt(tiers[2][0]))}` : `≥ ${rp(priceAt(m))}`}/{unit}</span>
             <b>{role}</b>
             <span>{acc}</span>
           </div>
         ))}
       </div>
       <div className="muted">
-        {tr('Anda bisa langsung mengirim surat sampai diskon')} {myLimit}% ({min(myLimit)}/{unit}). {tr('Di atas')} {rules.discVp}% {tr('tetap ke VP sebagai pengecualian.')}
+        {myIdx < 3 ? `${tr('Anda bisa langsung mengirim surat dengan harga minimal')} ${rp(priceAt(myLimit))}/${unit}.` : tr('Anda bisa menyetujui semua harga di atas HPP.')} {tr('Harga di bawah HPP perlu persetujuan VP Steel.')}
       </div>
     </div>
   );

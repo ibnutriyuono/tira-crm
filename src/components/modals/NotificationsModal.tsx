@@ -60,6 +60,7 @@ const NOTIF_META: Record<NotificationType, { icon: () => React.JSX.Element; colo
   lead_new: { icon: IconFlag, color: 'violet' },
   lead_update: { icon: IconFlag, color: 'steel' },
   lead_overdue: { icon: IconFlag, color: 'rust' },
+  faktur_mismatch: { icon: IconFlag, color: 'rust' },
 };
 
 function timeAgo(iso: string): string {
@@ -87,6 +88,10 @@ export function openNotification(n: AppNotification) {
   }
   // Pengumuman dari Admin / GM: cukup ditandai dibaca, isinya sudah tampil di daftar.
   if (n.entity === 'announcement') return;
+  if (n.entity === 'salesDashboard') {
+    useUiStore.getState().openModal('fakturCheck');
+    return;
+  }
   if (n.entity === 'fupb') {
     useUiStore.setState({ fupbCtx: { id: n.entityId, view: 'detail' } });
     useUiStore.getState().openModal('fupb');

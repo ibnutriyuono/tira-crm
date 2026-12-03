@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { resolveProspectUnit } from '@/lib/units-server';
 import { loseDateProblem, resolveTglLose } from '@/lib/lose-date';
 import { closeIssuesOnLose } from '@/lib/issues-server';
 import { ensureCustomerFromProspect } from '@/lib/customer-sync';
@@ -74,10 +75,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // Locked scope fields come from the account, not the request — see
   // api-helpers.ts#prospectScopeLocks.
   const { reg, cabang, se } = await resolveProspectScope(user, body);
+  const ru = await resolveProspectUnit(user, body?.unitUsaha, cabang, scoped.existing.unitUsaha);
+  if ('error' in ru) return NextResponse.json({ error: ru.error }, { status: 400 });
+  const unitChanged = ru.unit !== (scoped.existing.unitUsaha || 'TS');
 
   const prospect = await prisma.prospect.update({
     where: { id },
     data: {
+      unitUsaha: ru.unit,
       reg,
       cabang,
       se,
@@ -108,6 +113,15 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   });
 
   emitCrmEvent('prospect:updated', prospect);
+  // Unit usaha pindah: RFQ / FUP A prospek ini ikut pindah unit (dan penanganannya).
+  if (unitChanged) {
+    const [rfqs, fupas] = await Promise.all([
+      prisma.rfq.findMany({ where: { prospectId: id }, select: { id: true } }),
+      prisma.fupa.findMany({ where: { prospectId: id }, select: { id: true } }),
+    ]);
+    for (const r of rfqs) emitCrmEvent('rfq:updated', await prisma.rfq.update({ where: { id: r.id }, data: { unitUsaha: ru.unit } }));
+    for (const f of fupas) emitCrmEvent('fupa:updated', await prisma.fupa.update({ where: { id: f.id }, data: { unitUsaha: ru.unit } }));
+  }
   if (Number(prospect.status) === 6 && Number(scoped.existing.status) !== 6) await closeIssuesOnLose(prospect as never, user);
   // Lead dari Marketing: Sales ditunjuk / status berubah -> beri tahu pembuatnya.
   await notifyLeadProgress(user, scoped.existing, prospect);

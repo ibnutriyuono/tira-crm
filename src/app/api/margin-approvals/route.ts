@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isResponse, requireUser } from '@/lib/api-helpers';
 import { prisma } from '@/lib/prisma';
+import { unitScopeWhere } from '@/lib/auth';
 import { canSeeHpp } from '@/lib/roles';
 import { approvalView, canDecideMargin } from '@/lib/margin-server';
 import { marginRank } from '@/lib/margin-tier';
@@ -15,11 +16,11 @@ const up = (s: string | null | undefined) => (s || '').trim().toUpperCase();
 export async function GET() {
   const user = await requireUser();
   if (isResponse(user)) return user;
-  const rank = marginRank(user.role);
+  const rank = marginRank(user.role, user.unitUsaha);
   if (!rank) return NextResponse.json({ approvals: [], canApprove: false, pending: 0 });
   const scope = user.role === 'bm' ? { cabang: { equals: user.cabang || '__none__', mode: 'insensitive' as const } } : user.role === 'rm' ? { reg: user.reg ?? -1 } : {};
   const rows = await prisma.marginApproval.findMany({
-    where: { AND: [scope, { OR: [{ status: 'menunggu' }, { updatedAt: { gte: new Date(Date.now() - 60 * 86400000) } }] }] },
+    where: { AND: [scope, unitScopeWhere(user) || {}, { OR: [{ status: 'menunggu' }, { updatedAt: { gte: new Date(Date.now() - 60 * 86400000) } }] }] },
     orderBy: { createdAt: 'desc' },
     take: 150,
   });

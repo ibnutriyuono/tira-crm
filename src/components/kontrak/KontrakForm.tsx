@@ -5,7 +5,7 @@ import { api } from '@/lib/api-client';
 import { CABANG_LIST } from '@/lib/constants';
 import { getProspectMaterials, materialUnitPrice, num, todayStr } from '@/lib/format';
 import { GRADE_SUGGESTIONS } from '@/lib/material-spec';
-import { requiredLevel } from '@/lib/margin-tier';
+import { levelForDisc } from '@/lib/margin-tier';
 import { sameCompany } from '@/lib/customer-names';
 import {
   CAKUPAN_LABEL, guessGrade, matDims, JENIS_HINT, JENIS_LABEL, SATUAN_SPEK, SKEMA_HINT, SKEMA_LABEL, defaultAkhir, dimLabel, itemDiscLines, kontrakMaxDisc,
@@ -191,9 +191,9 @@ export function KontrakForm({ kontrak, prospectId, customer, cabang, onSaved, on
     })) as KontrakItem[],
   }), [d.jenis, d.items]);
   const maxDisc = kontrakMaxDisc(asKontrak);
-  const level = maxDisc != null && maxDisc > rules.discSe + 1e-9 ? requiredLevel(maxDisc, rules) : null;
+  const level = levelForDisc(maxDisc, rules);
   const pasokan = d.items.some((i) => i.materialBaru);
-  const lvOf = (disc: number | null) => (disc == null ? null : disc > rules.discSe + 1e-9 ? requiredLevel(disc, rules) : '');
+  const lvOf = (disc: number | null) => (disc == null ? null : levelForDisc(disc, rules) || '');
 
   function pickGroup(id: string) {
     const g = groups.find((x) => x.id === id);
@@ -515,7 +515,7 @@ export function KontrakForm({ kontrak, prospectId, customer, cabang, onSaved, on
           ) : (
             <b>{tr('Kontrak qty: tidak perlu persetujuan diskon (harga tiap PO lewat Surat Penawaran).')}</b>
           )}
-          <span>{tr('Batas')}: {tr('tanpa persetujuan')} ≤ {rules.discSe}% · BM ≤ {rules.discBm}% · GM ≤ {rules.discGm}% · VP ≤ {rules.discVp}%. {pasokan ? tr('Ada material baru → persetujuan kesiapan pasokan GM Operation.') : ''} {tr('PO yang memakai harga kontrak tidak perlu persetujuan diskon lagi.')}</span>
+          <span>{tr('Batas margin (harga − HPP) ÷ harga, HPP ≈ acuan × (1 −')} {rules.stockMarginPct}%): {tr('tanpa persetujuan')} ≥ {rules.marginSe}% · BM ≥ {rules.marginBm}% · GM ≥ {rules.marginGm}% · {tr('di bawahnya VP; di bawah HPP VP Steel.')} {pasokan ? tr('Ada material baru → persetujuan kesiapan pasokan GM Operation.') : ''} {tr('PO yang memakai harga kontrak tidak perlu persetujuan diskon lagi.')}</span>
         </div>
         <div className="row-actions">
           <button type="button" className="btn btn-outline" onClick={onCancel}>{tr('Batal')}</button>
